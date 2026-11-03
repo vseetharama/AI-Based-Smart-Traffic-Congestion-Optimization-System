@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Activity, BarChart3, CarFront, Gauge, MapPinned, Route, TimerReset, Waypoints } from "lucide-react";
 import Layout from "../components/Layout";
 import BackendStatus from "../components/BackendStatus";
 import ChartsPanel from "../components/ChartsPanel";
@@ -220,42 +221,42 @@ function Analytics() {
     {
       title: "System Status",
       value: metrics.systemStatus || "RUNNING",
-      icon: "🟢",
+      icon: Activity,
       subtitle: metrics.systemStatus === "RUNNING" ? "Live dashboard polling active" : "No fresh data received",
       tone: "success",
     },
     {
       title: "Current Active Road",
       value: metrics.activeRoad || "None",
-      icon: "🛣️",
+      icon: Route,
       subtitle: metrics.activeRoad ? "Current green road from the dashboard" : "Waiting for live data",
       tone: "primary",
     },
     {
       title: "Current Signal Timer",
       value: metrics.currentTimer ? `${metrics.currentTimer} sec` : "0 sec",
-      icon: "⏱️",
+      icon: TimerReset,
       subtitle: "Live timer from the current signal cycle",
       tone: "warning",
     },
     {
       title: "Total Vehicles",
       value: metrics.totalVehicles || "No traffic data available",
-      icon: "🚗",
+      icon: CarFront,
       subtitle: metrics.totalVehicles ? "Combined live vehicle count" : "All roads are idle",
       tone: "success",
     },
     {
       title: "Highest Density",
       value: metrics.highestDensity || "NONE",
-      icon: "📈",
+      icon: Gauge,
       subtitle: metrics.highestDensity ? "Highest density detected among roads" : "No traffic detected",
       tone: metrics.highestDensity === "HIGH" ? "danger" : "default",
     },
     {
       title: "Last Updated",
       value: metrics.lastUpdated || "Not available",
-      icon: "🕒",
+      icon: Activity,
       subtitle: "Most recent dashboard timestamp",
       tone: "secondary",
     },
@@ -265,28 +266,28 @@ function Analytics() {
     {
       title: "Average Vehicles",
       value: metrics.averageVehicles || "0.0",
-      icon: "📊",
+      icon: BarChart3,
       subtitle: "Average per monitored road",
       tone: "primary",
     },
     {
       title: "Highest Traffic Road",
       value: metrics.highestTrafficRoad || "None",
-      icon: "🏁",
+      icon: Route,
       subtitle: "Road with the most vehicles",
       tone: "warning",
     },
     {
       title: "Least Busy Road",
       value: metrics.leastBusyRoad || "None",
-      icon: "🌿",
+      icon: MapPinned,
       subtitle: "Road with the fewest vehicles",
       tone: "success",
     },
     {
       title: "Roads Being Monitored",
       value: metrics.roadCount || 0,
-      icon: "🧭",
+      icon: Waypoints,
       subtitle: "Number of monitored roads",
       tone: "secondary",
     },
@@ -297,10 +298,10 @@ function Analytics() {
   return (
     <Layout>
       <div className="text-center mb-4">
-        <h1 className="text-3xl md:text-4xl font-semibold tracking-tight text-white mb-2">
+        <h1 className="page-heading text-3xl md:text-4xl font-semibold tracking-tight mb-2">
           Real-Time Traffic Analytics
         </h1>
-        <p className="text-slate-400 text-base md:text-lg max-w-3xl mx-auto">
+        <p className="text-[#61756A] text-base md:text-lg max-w-3xl mx-auto">
           Real-time and historical traffic insights powered by YOLO vehicle detection and MongoDB analytics.
         </p>
       </div>
@@ -359,7 +360,7 @@ function Analytics() {
       )}
 
       {loading && (
-        <div className="text-center text-slate-300 mb-4">
+        <div className="text-center text-[#172B24] mb-4">
           <div className="spinner-border spinner-border-sm text-light me-2" role="status" aria-hidden="true" />
           Loading analytics data...
         </div>
@@ -407,7 +408,7 @@ function Analytics() {
       </div>
 
       {selectedView !== "live" && !hasWaitingTrendData && (
-        <div className="mt-3 text-center text-slate-400 small">
+        <div className="mt-3 text-center text-[#61756A] small">
           Waiting time analytics will appear once sufficient historical data is available.
         </div>
       )}

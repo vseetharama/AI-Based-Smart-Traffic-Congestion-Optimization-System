@@ -5,10 +5,10 @@ import ChartCard from "./ChartCard";
 function ChartsPanel({ roads, trendData, hasTraffic, densityData = null, waitingTrend = [] }) {
   const getDensityColor = (name) => {
     const normalizedName = String(name || "").toUpperCase();
-    if (normalizedName === "LOW") return "#22C55E";
-    if (normalizedName === "MEDIUM") return "#FACC15";
-    if (normalizedName === "HIGH") return "#EF4444";
-    return "#60A5FA";
+    if (normalizedName === "LOW") return "#299D65";
+    if (normalizedName === "MEDIUM") return "#E5A52E";
+    if (normalizedName === "HIGH") return "#D94848";
+    return "#3977A8";
   };
 
   const densityDistribution = useMemo(() => {
@@ -63,13 +63,13 @@ function ChartsPanel({ roads, trendData, hasTraffic, densityData = null, waiting
             <div style={{ width: "100%", height: 260 }}>
               <ResponsiveContainer>
                 <BarChart data={vehicleBars} animationDuration={500}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
-                  <XAxis dataKey="name" stroke="#cbd5e1" tick={{ fill: "#cbd5e1", fontSize: 12 }} />
-                  <YAxis stroke="#cbd5e1" tick={{ fill: "#cbd5e1", fontSize: 12 }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--divider)" />
+                  <XAxis dataKey="name" stroke="var(--text-secondary)" tick={{ fill: "#61756A", fontSize: 12 }} />
+                  <YAxis stroke="var(--text-secondary)" tick={{ fill: "#61756A", fontSize: 12 }} />
                   <Tooltip />
                   <Bar dataKey="vehicles" radius={[6, 6, 0, 0]} animationBegin={0} animationDuration={600}>
                     {vehicleBars.map((entry, index) => (
-                      <Cell key={`${entry.name}-${index}`} fill={index % 2 === 0 ? "#60a5fa" : "#a78bfa"} />
+                      <Cell key={`${entry.name}-${index}`} fill="#27845A" />
                     ))}
                   </Bar>
                 </BarChart>
@@ -106,7 +106,7 @@ function ChartsPanel({ roads, trendData, hasTraffic, densityData = null, waiting
                     </Pie>
                     <Tooltip
                       formatter={(value, name) => [`${value} ${densityLabelUnit}`, name]}
-                      contentStyle={{ backgroundColor: "rgba(15, 23, 42, 0.95)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: "10px" }}
+                      contentStyle={{ backgroundColor: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "10px", color: "var(--text-primary)" }}
                     />
                   </PieChart>
                 </ResponsiveContainer>
@@ -116,16 +116,16 @@ function ChartsPanel({ roads, trendData, hasTraffic, densityData = null, waiting
                   legendItems.map((item) => {
                     const percentage = totalDensityRoads > 0 ? Math.round((Number(item.value) / totalDensityRoads) * 100) : 0;
                     return (
-                      <div key={item.name} className="d-flex align-items-center gap-2 text-slate-300 small">
-                        <span style={{ color: item.color, fontSize: "0.9rem" }}>●</span>
-                        <span className="fw-semibold text-white">{item.name}</span>
+                      <div key={item.name} className="d-flex align-items-center gap-2 text-[#61756A] small">
+                        <span aria-hidden="true" style={{ display: "inline-block", width: "0.55rem", height: "0.55rem", borderRadius: "50%", backgroundColor: item.color }} />
+                        <span className="fw-semibold text-[#172B24]">{item.name}</span>
                         <span>({item.value})</span>
-                        <span className="text-slate-400">{percentage}%</span>
+                        <span className="text-[#61756A]">{percentage}%</span>
                       </div>
                     );
                   })
                 ) : (
-                  <div className="text-slate-400 small">No density data available</div>
+                  <div className="text-[#61756A] small">No density data available</div>
                 )}
               </div>
             </div>
@@ -141,11 +141,11 @@ function ChartsPanel({ roads, trendData, hasTraffic, densityData = null, waiting
             <div style={{ width: "100%", height: 280 }}>
               <ResponsiveContainer>
                 <LineChart data={trendData} animationDuration={500}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
-                  <XAxis dataKey="label" stroke="#cbd5e1" tick={{ fill: "#cbd5e1", fontSize: 12 }} />
-                  <YAxis stroke="#cbd5e1" tick={{ fill: "#cbd5e1", fontSize: 12 }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--divider)" />
+                  <XAxis dataKey="label" stroke="var(--text-secondary)" tick={{ fill: "#61756A", fontSize: 12 }} />
+                  <YAxis stroke="var(--text-secondary)" tick={{ fill: "#61756A", fontSize: 12 }} />
                   <Tooltip />
-                  <Line type="monotone" dataKey="totalVehicles" stroke="#4ade80" strokeWidth={2} dot={false} animationDuration={500} />
+                  <Line type="monotone" dataKey="totalVehicles" stroke="#27845A" strokeWidth={2} dot={false} animationDuration={500} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -161,9 +161,9 @@ function ChartsPanel({ roads, trendData, hasTraffic, densityData = null, waiting
             <div style={{ width: "100%", height: 280 }}>
               <ResponsiveContainer>
                 <LineChart data={waitingTrend} animationDuration={500}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
-                  <XAxis dataKey="time" stroke="#cbd5e1" tick={{ fill: "#cbd5e1", fontSize: 12 }} />
-                  <YAxis stroke="#cbd5e1" tick={{ fill: "#cbd5e1", fontSize: 12 }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--divider)" />
+                  <XAxis dataKey="time" stroke="var(--text-secondary)" tick={{ fill: "#61756A", fontSize: 12 }} />
+                  <YAxis stroke="var(--text-secondary)" tick={{ fill: "#61756A", fontSize: 12 }} />
                   <Tooltip />
                   <Line type="monotone" dataKey="waiting" stroke="#f59e0b" strokeWidth={2} dot={false} animationDuration={500} />
                 </LineChart>

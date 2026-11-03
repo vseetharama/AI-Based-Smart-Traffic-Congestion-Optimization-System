@@ -14,52 +14,35 @@ export default function ModalFeature({ isOpen, onClose, feature }) {
 
   if (!isOpen || !feature) return null;
 
+  const FeatureIcon =
+    typeof feature.icon === "function" ||
+    (feature.icon &&
+      typeof feature.icon === "object" &&
+      (feature.icon.$$typeof === Symbol.for("react.forward_ref") ||
+        feature.icon.$$typeof === Symbol.for("react.memo") ||
+        feature.icon.$$typeof === Symbol.for("react.lazy")))
+      ? feature.icon
+      : null;
+
   return (
     <div className="modal fade show d-block" tabIndex="-1" role="dialog" aria-modal="true" aria-label={`${feature.title} details`}>
       <div className="modal-dialog modal-dialog-centered modal-lg" role="document">
-        <div className="modal-content border-0 shadow-lg" style={{ background: "rgba(15, 23, 42, 0.97)" }}>
+        <div className="modal-content border shadow-sm" style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}>
           <div className="modal-header border-0">
             <div className="d-flex align-items-center gap-3">
-              <div className={`rounded-2xl bg-gradient-to-br ${feature.accent} p-3 text-2xl`}>
-                {feature.icon}
+              <div className={`rounded-xl ${feature.accent} p-3 text-2xl`}>
+                {FeatureIcon ? <FeatureIcon className="h-6 w-6 text-[#27845A]" strokeWidth={2.2} /> : null}
               </div>
               <div>
-                <h5 className="modal-title text-white mb-0">{feature.title}</h5>
-                <p className="small text-slate-400 mb-0">{feature.tagline}</p>
+                <h5 className="modal-title text-[#173B2E] mb-0">{feature.title}</h5>
+                <p className="small text-[#61756A] mb-0">{feature.tagline}</p>
               </div>
             </div>
-            <button type="button" className="btn-close btn-close-white" aria-label="Close" onClick={onClose}></button>
+            <button type="button" className="btn-close" aria-label="Close" onClick={onClose}></button>
           </div>
           <div className="modal-body py-3">
-            <div className="row g-3">
-              <div className="col-12 col-md-6">
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-                  <h6 className="text-cyan-300 mb-2">Overview</h6>
-                  <p className="small text-slate-300 mb-0">{feature.overview}</p>
-                </div>
-              </div>
-              <div className="col-12 col-md-6">
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-                  <h6 className="text-cyan-300 mb-2">How it works</h6>
-                  <p className="small text-slate-300 mb-0">{feature.howItWorks}</p>
-                </div>
-              </div>
-              <div className="col-12 col-md-6">
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-                  <h6 className="text-cyan-300 mb-2">Technologies</h6>
-                  <p className="small text-slate-300 mb-0">{feature.technologies}</p>
-                </div>
-              </div>
-              <div className="col-12 col-md-6">
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-                  <h6 className="text-cyan-300 mb-2">Benefits</h6>
-                  <p className="small text-slate-300 mb-0">{feature.benefits}</p>
-                </div>
-              </div>
-            </div>
-            <div className="rounded-2xl border border-cyan-400/20 bg-cyan-500/10 p-3 mt-3">
-              <h6 className="text-cyan-300 mb-1">Future scope</h6>
-              <p className="small text-slate-300 mb-0">{feature.futureScope}</p>
+            <div className="rounded-xl border border-[#DCE5DF] bg-[#E8F2EC] p-4">
+              <p className="mb-0 text-sm leading-6 text-[#172B24]">{feature.details}</p>
             </div>
           </div>
           <div className="modal-footer border-0">

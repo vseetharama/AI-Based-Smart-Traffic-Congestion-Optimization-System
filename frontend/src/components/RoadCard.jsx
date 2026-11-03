@@ -1,5 +1,4 @@
-// RoadCard.jsx → SINGLE ROAD DISPLAY CARD
-
+import { Gauge, TimerReset, CarFront, Route } from "lucide-react";
 import tokens from "../styles/tokens";
 import SignalLight from "./SignalLight";
 
@@ -13,13 +12,10 @@ function RoadCard({ road }) {
       textAlign: "center"
     }}>
 
-      {/* ROAD NAME */}
       <h3>{road.name}</h3>
 
-      {/* SIGNAL COMPONENT */}
       <SignalLight signal={road.signal} />
 
-      {/* SIGNAL TEXT */}
       <h4 style={{
         color: road.signal === "GREEN"
           ? tokens.green
@@ -28,10 +24,10 @@ function RoadCard({ road }) {
         {road.signal}
       </h4>
 
-      <p>🚗 Current Vehicles: {road.vehicleCount ?? 0}</p>
-      <p>📈 Traffic Density: {road.densityLevel || "Unknown"}</p>
-      <p>⏳ Estimated Waiting: {road.estimatedWaiting ?? 0} sec</p>
-      <p>🏷 Priority: {road.priority || ""}</p>
+      <p className="d-flex align-items-center justify-content-center gap-2"><CarFront size={16} strokeWidth={2.2} /> Current Vehicles: {road.vehicleCount ?? 0}</p>
+      <p className="d-flex align-items-center justify-content-center gap-2"><Gauge size={16} strokeWidth={2.2} /> Traffic Density: {road.densityLevel || "Unknown"}</p>
+      <p className="d-flex align-items-center justify-content-center gap-2"><TimerReset size={16} strokeWidth={2.2} /> Estimated Waiting: {road.estimatedWaiting ?? 0} sec</p>
+      <p className="d-flex align-items-center justify-content-center gap-2"><Route size={16} strokeWidth={2.2} /> Priority: {road.priority || ""}</p>
 
     </div>
   );

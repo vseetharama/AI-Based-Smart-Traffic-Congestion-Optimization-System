@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Upload as UploadIcon, CircleCheckBig, TriangleAlert, CircleX } from "lucide-react";
 import Layout from "../components/Layout";
 import UploadBox from "../components/UploadBox";
 import StatusBanner from "../components/StatusBanner";
@@ -130,18 +131,17 @@ function Upload() {
 
   return (
     <Layout>
-      <div className="max-w-5xl mx-auto px-6 py-16 text-center relative">
-        <h1 className="text-4xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 text-transparent bg-clip-text mb-3">
-          📂 Upload Traffic Videos
+      <div className="page-upload page-content max-w-5xl mx-auto px-6 py-8 text-center relative">
+        <h1 className="page-heading text-4xl font-bold mb-3 inline-flex items-center justify-center gap-3">
+          <UploadIcon className="h-9 w-9 text-[#27845A]" strokeWidth={2.2} />
+          <span>Upload Traffic Videos</span>
         </h1>
-        <p className="text-gray-400 text-lg mb-6">
+        <p className="text-[#61756A] text-lg mb-6">
           Upload road footage for AI-based traffic analysis and optimization.
         </p>
-        <p className="text-sm text-gray-500 mb-8">
+        <p className="text-sm text-[#61756A] mb-8">
           Supported formats: MP4, MOV, AVI, MKV, and WebM.
         </p>
-
-        <div className="absolute -top-40 left-1/2 transform -translate-x-1/2 w-96 h-96 bg-purple-500/20 blur-3xl -z-10"></div>
 
         {status && <StatusBanner type={status.type} title={status.title} message={status.message} />}
 
@@ -161,7 +161,7 @@ function Upload() {
           <button
             onClick={handleUpload}
             disabled={processing}
-            className="px-8 py-3 rounded-full bg-gradient-to-r from-blue-500 to-purple-600 text-white font-semibold shadow-lg shadow-purple-500/40 hover:scale-105 hover:shadow-purple-500/60 transition disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2"
+            className="primary-action px-8 py-3 disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2"
           >
             {processing ? (
               <>
@@ -175,14 +175,14 @@ function Upload() {
 
           <button
             onClick={() => navigate("/dashboard")}
-            className="px-8 py-3 rounded-full border border-white/15 bg-white/5 text-white font-semibold transition hover:bg-white/10"
+            className="secondary-action px-8 py-3"
           >
             View Live Dashboard
           </button>
 
           <button
             onClick={() => navigate("/analytics")}
-            className="px-8 py-3 rounded-full border border-white/15 bg-white/5 text-white font-semibold transition hover:bg-white/10"
+            className="secondary-action px-8 py-3"
           >
             View Analytics
           </button>
@@ -190,13 +190,22 @@ function Upload() {
 
         <div className="mt-4 min-h-6 text-sm font-medium">
           {processingState === "processing" && (
-            <p className="text-amber-400">🟡 Processing uploaded videos... Please wait.</p>
+            <p className="flex items-center justify-center gap-2 text-amber-400">
+              <TriangleAlert className="h-4 w-4" strokeWidth={2.2} />
+              <span>Processing uploaded videos... Please wait.</span>
+            </p>
           )}
           {processingState === "success" && (
-            <p className="text-emerald-400">🟢 Traffic processing completed successfully.</p>
+            <p className="flex items-center justify-center gap-2 text-emerald-400">
+              <CircleCheckBig className="h-4 w-4" strokeWidth={2.2} />
+              <span>Traffic processing completed successfully.</span>
+            </p>
           )}
           {processingState === "error" && (
-            <p className="text-rose-400">🔴 Processing failed. Please try again.</p>
+            <p className="flex items-center justify-center gap-2 text-rose-400">
+              <CircleX className="h-4 w-4" strokeWidth={2.2} />
+              <span>Processing failed. Please try again.</span>
+            </p>
           )}
         </div>
       </div>

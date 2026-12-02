@@ -6,19 +6,32 @@ try:
     import cv2
 except Exception:
     cv2 = None
+from pathlib import Path
+
+from model_artifacts import YOLO_LOADING_LOCK, verify_yolo_artifact
 
 _shared_yolo_model = None
+YOLO_MODEL_PATH = Path(__file__).resolve().parent / "yolov8n.pt"
 
 
-def load_yolo_model(model_path="yolov8n.pt"):
+def load_yolo_model(model_path=None):
     """
     Lazily load and reuse the YOLO model.
     The same model instance is cached and returned on subsequent calls.
     """
     global _shared_yolo_model
     if _shared_yolo_model is None:
-        from ultralytics import YOLO
-        _shared_yolo_model = YOLO(model_path)
+        with YOLO_LOADING_LOCK:
+            if _shared_yolo_model is not None:
+                return _shared_yolo_model
+            requested_path = YOLO_MODEL_PATH if model_path is None else Path(model_path)
+            if not requested_path.is_absolute():
+                requested_path = Path(__file__).resolve().parent / requested_path
+            verified_path = verify_yolo_artifact(requested_path)
+            from ultralytics import YOLO
+            # Reverify immediately before construction; the lock prevents in-process replacement.
+            verified_path = verify_yolo_artifact(verified_path)
+            _shared_yolo_model = YOLO(str(verified_path))
     return _shared_yolo_model
 
 

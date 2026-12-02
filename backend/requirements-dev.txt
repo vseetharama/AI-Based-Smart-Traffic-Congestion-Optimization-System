@@ -1,0 +1,4 @@
+-r requirements.txt
+
+# Backend tests
+pytest==9.1.1

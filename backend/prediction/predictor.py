@@ -1,84 +1,62 @@
-"""Prediction service for the trained LSTM traffic model.
-
-Purpose:
-Load the saved model once and use it to predict the next vehicle count from a
-recent traffic history window.
-
-The service is designed so that it can be extended later for density,
-waiting time, and congestion prediction without changing the interface.
-"""
+"""PyTorch prediction service for the traffic LSTM."""
 
 from __future__ import annotations
 
 import pickle
-import sys
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
 import numpy as np
 import pandas as pd
+import torch
+from sklearn.preprocessing import MinMaxScaler
 
-try:
-    from tensorflow.keras.models import load_model
-except Exception:  # pragma: no cover - fallback for environments without TensorFlow
-    load_model = None
-
-BACKEND_ROOT = Path(__file__).resolve().parents[1]
-if str(BACKEND_ROOT) not in sys.path:
-    sys.path.insert(0, str(BACKEND_ROOT))
-
-from prediction.preprocessing import _prepare_feature_frame
+from prediction.lstm_model import build_lstm_model
+from prediction.preprocessing import _prepare_feature_frame, inverse_scale_vehicle_count
 
 
 MODEL_DIR = Path(__file__).resolve().parent.parent / "models"
-MODEL_PATH = MODEL_DIR / "traffic_predictor.keras"
-SCALER_PATH = MODEL_DIR / "scaler.pkl"
+MODEL_PATH = MODEL_DIR / "traffic_predictor.pth"
+SCALER_PATH = MODEL_DIR / "traffic_scaler.pkl"
+SEQUENCE_LENGTH = 12
+FEATURE_COUNT = 7
 
 _MODEL = None
-_SCALER = None
+_SCALER: Optional[MinMaxScaler] = None
+_MODEL_LOCK = threading.Lock()
 
 
-def _load_model_and_scaler() -> tuple[Any, Any]:
-    """Load the trained model and scaler once for reuse.
-
-    Purpose:
-    Avoid reloading the model on every prediction request, which keeps the
-    service efficient in the backend.
-
-    Returns:
-    Loaded model and scaler.
-    """
+def _load_model_and_scaler() -> tuple[torch.nn.Module, MinMaxScaler]:
+    """Load a compatible PyTorch state dict and its matching scaler once."""
     global _MODEL, _SCALER
-    if _MODEL is not None and _SCALER is not None:
+    with _MODEL_LOCK:
+        if _MODEL is not None and _SCALER is not None:
+            return _MODEL, _SCALER
+
+        if not MODEL_PATH.exists() or not SCALER_PATH.exists():
+            raise FileNotFoundError("Trained PyTorch model or scaler not found. Run training first.")
+
+        scaler: MinMaxScaler
+        with SCALER_PATH.open("rb") as handle:
+            scaler = pickle.load(handle)
+        if getattr(scaler, "n_features_in_", None) != FEATURE_COUNT:
+            raise ValueError(f"Expected a scaler fitted on {FEATURE_COUNT} features.")
+
+        model = build_lstm_model(input_shape=(SEQUENCE_LENGTH, FEATURE_COUNT))
+        state_dict = torch.load(MODEL_PATH, map_location="cpu", weights_only=True)
+        model.load_state_dict(state_dict)
+        model.eval()
+        _MODEL, _SCALER = model, scaler
         return _MODEL, _SCALER
 
-    if not MODEL_PATH.exists() or not SCALER_PATH.exists():
-        raise FileNotFoundError("Trained model or scaler not found. Run training first.")
 
-    if load_model is None:
-        raise ImportError("TensorFlow is required to load the prediction model.")
-
-    _MODEL = load_model(MODEL_PATH)
-    with open(SCALER_PATH, "rb") as handle:
-        _SCALER = pickle.load(handle)
-    return _MODEL, _SCALER
-
-
-def predict_next_vehicle_count(history_df: pd.DataFrame, road_id: Optional[Any] = None) -> dict[str, Any]:
-    """Predict the next vehicle count for a given road.
-
-    Purpose:
-    Accept the latest traffic history for one road, transform it into the
-    expected sequence format, and return a structured prediction payload.
-
-    Parameters:
-    history_df : DataFrame containing recent traffic records for a single road.
-    road_id : optional road identifier for the returned payload.
-
-    Returns:
-    Dictionary containing the predicted vehicle count and metadata.
-    """
+def predict_next_vehicle_count(
+    history_df: pd.DataFrame,
+    road_id: Optional[Any] = None,
+) -> dict[str, Any]:
+    """Predict the vehicle count in the next recorded row for one road."""
     if history_df is None or history_df.empty:
         return {
             "road_id": road_id,
@@ -90,22 +68,32 @@ def predict_next_vehicle_count(history_df: pd.DataFrame, road_id: Optional[Any] 
         }
 
     try:
-        model, scaler = _load_model_and_scaler()
+        if "road_id" in history_df.columns:
+            road_ids = history_df["road_id"].dropna().astype(str).unique()
+            if len(road_ids) > 1:
+                raise ValueError("Prediction history must contain records for only one road.")
+            if road_id is not None and len(road_ids) == 1 and road_ids[0] != str(road_id):
+                raise ValueError("Prediction history road_id does not match the requested road.")
+
         feature_frame = _prepare_feature_frame(history_df)
-        if feature_frame.shape[0] < 2:
-            raise ValueError("Not enough historical points for prediction.")
+        if len(feature_frame) < SEQUENCE_LENGTH:
+            raise ValueError(
+                f"At least {SEQUENCE_LENGTH} distinct, usable records are required; "
+                f"received {len(feature_frame)}."
+            )
 
-        scaled_features = scaler.transform(feature_frame)
-        last_sequence = scaled_features[-12:]
-        if last_sequence.shape[0] < 12:
-            last_sequence = np.pad(last_sequence, ((12 - last_sequence.shape[0], 0), (0, 0)), mode="edge")
-
-        prediction = model.predict(last_sequence[np.newaxis, ...], verbose=0)[0][0]
-        inverse_prediction = float(scaler.inverse_transform(np.array([[prediction, 0, 0, 0, 0, 0, 0]]))[0][0])
+        model, scaler = _load_model_and_scaler()
+        scaled_features = scaler.transform(feature_frame).astype(np.float32)
+        sequence = torch.from_numpy(scaled_features[-SEQUENCE_LENGTH:]).unsqueeze(0)
+        with torch.inference_mode():
+            scaled_prediction = float(model(sequence).item())
+        vehicle_count = float(
+            inverse_scale_vehicle_count(np.asarray([scaled_prediction]), scaler)[0]
+        )
 
         return {
             "road_id": road_id,
-            "predicted_vehicle_count": round(inverse_prediction, 2),
+            "predicted_vehicle_count": round(vehicle_count, 2),
             "prediction_time": datetime.now(timezone.utc).isoformat(),
             "model_version": "v2.0",
             "status": "success",

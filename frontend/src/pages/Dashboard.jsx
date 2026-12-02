@@ -5,6 +5,10 @@ import Layout from "../components/Layout";
 import RoadCard from "../components/RoadCard";
 import BackendStatus from "../components/BackendStatus";
 import { getDashboard } from "../api/trafficApi";
+import {
+  resolveCurrentGreenRoad,
+  resolveRoadSignalStatus,
+} from "../utils/signalStatus";
 
 function Dashboard({ liveOnly = false }) {
   const [roads, setRoads] = useState([]);
@@ -13,19 +17,18 @@ function Dashboard({ liveOnly = false }) {
   const [systemStatus, setSystemStatus] = useState("WAITING_FOR_VIDEO");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const isMountedRef = useRef(false);
-  const isFetchingRef = useRef(false);
   const hasInitialLoadRef = useRef(false);
 
   useEffect(() => {
-    isMountedRef.current = true;
+    let isActive = true;
+    let isFetching = false;
 
     const fetchDashboardData = async (isInitialFetch = false) => {
-      if (isFetchingRef.current) {
+      if (isFetching) {
         return;
       }
 
-      isFetchingRef.current = true;
+      isFetching = true;
 
       try {
         if (isInitialFetch && !hasInitialLoadRef.current) {
@@ -35,53 +38,70 @@ function Dashboard({ liveOnly = false }) {
 
         const data = await getDashboard();
 
-        if (!isMountedRef.current) {
+        if (!isActive) {
           return;
         }
 
         const summaries = data?.road_summaries || {};
+        const activeGreenRoad = resolveCurrentGreenRoad(data);
+
         const mappedRoads = Object.entries(summaries)
           .sort(([left], [right]) => left.localeCompare(right))
-          .map(([roadId, summary]) => ({
-            id: roadId,
-            name: `Road ${roadId.replace("road", "")}`,
-            signal: (summary?.signal_status || "RED").toUpperCase(),
-            timer:
-              data?.current_green_road === roadId
-                ? data?.current_timer ?? summary?.recommended_green_time ?? 0
-                : summary?.recommended_green_time ?? 0,
-            remainingTime: data?.current_green_road === roadId ? data?.current_timer ?? 0 : 0,
-            waitingTime: data?.current_green_road === roadId ? 0 : summary?.waiting_time ?? 0,
-            vehicleCount: summary?.vehicle_count ?? 0,
-            predictedVehicleCount: summary?.predicted_vehicle_count ?? 0,
-            predictionStatus: summary?.prediction_status || "unknown",
-            densityLevel: summary?.density_level || "UNKNOWN",
-            densityScore: summary?.density_score ?? 0,
-            hybridScore: summary?.hybrid_score ?? 0,
-            estimatedWaiting: summary?.waiting_time ?? 0,
-            priority: summary?.priority || "",
-            recommendedGreenTime: summary?.recommended_green_time ?? 0,
-            lastUpdated: summary?.last_updated || null,
-          }));
+          .map(([roadId, summary]) => {
+            const waitingTimeStatus =
+              summary?.waiting_time_status ||
+              (summary?.waiting_time == null ? "unavailable" : "estimated");
+            const waitingTime =
+              waitingTimeStatus === "current"
+                ? 0
+                : summary?.waiting_time ?? null;
+
+            return {
+              id: roadId,
+              name: `Road ${roadId.replace("road", "")}`,
+              signal: resolveRoadSignalStatus(data, roadId),
+              timer:
+                activeGreenRoad === roadId
+                  ? data?.current_timer ?? summary?.recommended_green_time ?? 0
+                  : summary?.recommended_green_time ?? 0,
+              remainingTime:
+                activeGreenRoad === roadId
+                  ? data?.current_timer ?? 0
+                  : 0,
+              waitingTime,
+              waitingTimeStatus,
+              vehicleCount: summary?.vehicle_count ?? 0,
+              predictedVehicleCount: summary?.predicted_vehicle_count ?? 0,
+              predictionStatus: summary?.prediction_status || "unknown",
+              densityLevel: summary?.density_level || "UNKNOWN",
+              densityScore: summary?.density_score ?? 0,
+              hybridScore: summary?.hybrid_score ?? 0,
+              estimatedWaiting: waitingTime,
+              priority: summary?.priority || "",
+              recommendedGreenTime: summary?.recommended_green_time ?? 0,
+              lastUpdated: summary?.last_updated || null,
+              detectionStatus: summary?.detection_status || "no_data",
+              detectionAgeSeconds: summary?.detection_age_seconds ?? null,
+            };
+          });
 
         hasInitialLoadRef.current = true;
         setLoading(false);
         setRoads(mappedRoads);
-        setCurrentGreenRoad(data?.current_green_road || null);
+        setCurrentGreenRoad(activeGreenRoad);
         setSignalTimer(data?.current_timer ?? 0);
         setSystemStatus(data?.system_status || "WAITING_FOR_VIDEO");
       } catch {
-        if (!isMountedRef.current) {
+        if (!isActive) {
           return;
         }
 
         setError("Unable to load dashboard data.");
-        setRoads([]);
       } finally {
-        if (isMountedRef.current && !hasInitialLoadRef.current) {
+        if (isActive && !hasInitialLoadRef.current) {
           setLoading(false);
         }
-        isFetchingRef.current = false;
+        isFetching = false;
       }
     };
 
@@ -92,7 +112,7 @@ function Dashboard({ liveOnly = false }) {
     }, 1000);
 
     return () => {
-      isMountedRef.current = false;
+      isActive = false;
       window.clearInterval(intervalId);
     };
   }, []);
@@ -139,8 +159,8 @@ function Dashboard({ liveOnly = false }) {
             <strong>{currentGreenRoad ? currentGreenRoad.replace("road", "Road ") : "None"}</strong>
           </div>
           <div>
-            <div style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>Signal Timer</div>
-            <strong>{signalTimer} sec</strong>
+            <div style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>Green Timer</div>
+            <strong>{currentGreenRoad ? `${signalTimer} sec` : "N/A"}</strong>
           </div>
           <div>
             <div style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>System Status</div>

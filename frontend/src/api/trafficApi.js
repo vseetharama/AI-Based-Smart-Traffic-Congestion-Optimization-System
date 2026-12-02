@@ -1,7 +1,7 @@
 // Centralized API layer for frontend-backend communication.
 // Keeps the backend base URL in one place and exposes reusable request helpers.
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000";
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL?.trim() || "http://127.0.0.1:5000").replace(/\/+$/, "");
 
 function buildUrl(endpoint) {
   return `${API_BASE_URL}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
@@ -39,6 +39,7 @@ async function request(endpoint, options = {}) {
 export async function getDashboard() {
   return request("/dashboard", {
     method: "GET",
+    cache: "no-store",
   });
 }
 

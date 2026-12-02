@@ -8,6 +8,7 @@ const tokens = {
   textSecondary: "#61756A",
   accent: "#27845A",
   green: "#299D65",
+  amber: "#F4B942",
   red: "#DC5555",
 };
 

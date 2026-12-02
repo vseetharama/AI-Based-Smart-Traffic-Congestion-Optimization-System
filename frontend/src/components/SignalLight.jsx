@@ -3,6 +3,12 @@
 import tokens from "../styles/tokens";
 
 function SignalLight({ signal }) {
+  const color =
+    signal === "GREEN"
+      ? tokens.green
+      : signal === "AMBER"
+        ? tokens.amber
+        : tokens.red;
 
   return (
     <div style={{
@@ -11,15 +17,9 @@ function SignalLight({ signal }) {
       borderRadius: "50%",
       margin: "15px auto",
 
-      // Color based on signal
-      backgroundColor: signal === "GREEN"
-        ? tokens.green
-        : tokens.red,
+      backgroundColor: color,
 
-      // Glow effect
-      boxShadow: signal === "GREEN"
-        ? `0 0 20px ${tokens.green}`
-        : `0 0 20px ${tokens.red}`
+      boxShadow: `0 0 20px ${color}`
     }} />
   );
 }

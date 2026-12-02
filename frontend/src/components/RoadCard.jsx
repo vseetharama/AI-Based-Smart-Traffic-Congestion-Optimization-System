@@ -2,8 +2,24 @@
 
 import tokens from "../styles/tokens";
 import SignalLight from "./SignalLight";
+import { toDisplaySignalStatus } from "../utils/signalStatus";
 
 function RoadCard({ road }) {
+  const signal = toDisplaySignalStatus(road.signal);
+  const signalColor =
+    signal === "GREEN"
+      ? tokens.green
+      : signal === "AMBER"
+        ? tokens.amber
+        : tokens.red;
+  const waitingLabel = road.waitingTimeStatus === "current"
+    ? "0 sec (currently GREEN)"
+    : road.waitingTimeStatus === "estimated" && Number.isFinite(road.estimatedWaiting)
+      ? `~${road.estimatedWaiting} sec (estimate)`
+      : road.waitingTimeStatus === "uncertain"
+        ? "Uncertain"
+        : "Unavailable";
+
   return (
     <div style={{
       background: tokens.card,
@@ -17,20 +33,18 @@ function RoadCard({ road }) {
       <h3>{road.name}</h3>
 
       {/* SIGNAL COMPONENT */}
-      <SignalLight signal={road.signal} />
+      <SignalLight signal={signal} />
 
       {/* SIGNAL TEXT */}
       <h4 style={{
-        color: road.signal === "GREEN"
-          ? tokens.green
-          : tokens.red
+        color: signalColor
       }}>
-        {road.signal}
+        {signal}
       </h4>
 
       <p>🚗 Current Vehicles: {road.vehicleCount ?? 0}</p>
       <p>📈 Traffic Density: {road.densityLevel || "Unknown"}</p>
-      <p>⏳ Estimated Waiting: {road.estimatedWaiting ?? 0} sec</p>
+      <p>⏳ Waiting Time: {waitingLabel}</p>
       <p>🏷 Priority: {road.priority || ""}</p>
 
     </div>

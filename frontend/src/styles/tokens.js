@@ -1,7 +1,6 @@
 // tokens.js → Centralized design system (colors & theme)
 
 const tokens = {
-
   // Background colors
   bg: "#0f172a",            // Main dark background
   card: "#1e293b",          // Card background
@@ -17,8 +16,8 @@ const tokens = {
 
   // Traffic signal colors
   green: "#22c55e",         // GREEN signal
+  amber: "#fbbf24",         // AMBER signal
   red: "#ef4444",           // RED signal
-
 };
 
 export default tokens;

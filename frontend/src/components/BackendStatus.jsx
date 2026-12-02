@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Activity, CircleCheckBig, CircleX, LoaderCircle } from "lucide-react";
 import { getHealth } from "../api/trafficApi";
 
 function BackendStatus() {
@@ -12,7 +13,14 @@ function BackendStatus() {
         const data = await getHealth();
 
         if (isMounted) {
-          setStatus(data && data.status === "Backend is running" ? "online" : "offline");
+          const isHealthy =
+            data &&
+            (data.status === "Backend is running" ||
+              data.status === "ok" ||
+              data.status === "healthy" ||
+              data.status === "success");
+
+          setStatus(isHealthy ? "online" : "offline");
         }
       } catch {
         if (isMounted) {
@@ -22,29 +30,39 @@ function BackendStatus() {
     }
 
     checkBackendHealth();
+    const intervalId = window.setInterval(checkBackendHealth, 5000);
 
     return () => {
       isMounted = false;
+      window.clearInterval(intervalId);
     };
   }, []);
 
-  const label =
+  const config =
     status === "online"
-      ? "🟢 Backend Online"
+      ? { label: "Backend Online", color: "#22c55e", icon: CircleCheckBig }
       : status === "offline"
-        ? "🔴 Backend Offline"
-        : "🟡 Checking Backend...";
+        ? { label: "Backend Offline", color: "#ef4444", icon: CircleX }
+        : { label: "Checking Backend...", color: "#fbbf24", icon: LoaderCircle };
+
+  const Icon = config.icon;
 
   return (
     <div
       style={{
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: "8px",
         textAlign: "center",
         marginBottom: "20px",
         fontWeight: "600",
-        color: status === "online" ? "#22c55e" : status === "offline" ? "#ef4444" : "#fbbf24",
+        color: config.color,
       }}
     >
-      {label}
+      <Activity size={16} strokeWidth={2.2} className="opacity-80" />
+      <Icon size={16} strokeWidth={2.2} />
+      <span>{config.label}</span>
     </div>
   );
 }

@@ -12,8 +12,6 @@ from prediction.predictor import predict_next_vehicle_count
 from shared_state import (
     road_results,
     road_results_lock,
-    controller_state,
-    controller_state_lock,
     yolo_inference_lock,
 )
 
@@ -38,16 +36,15 @@ class Worker:
         self._current_source = video_source
         self._prediction_warning_logged = False
 
-    def _is_current_green(self):
-        with controller_state_lock:
-            return controller_state.get("current_green_road") == self.road_id and (controller_state.get("current_timer") or 0) > 0
-
     def _open_video(self):
         if self.capture is not None:
             self.capture.release()
         self.capture = cv2.VideoCapture(self.video_source)
         if not self.capture.isOpened():
             raise IOError(f"Cannot open video source: {self.video_source}")
+        if not self.capture.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1):
+            self._close_video()
+            raise IOError(f"Cannot enable automatic video orientation: {self.video_source}")
 
     def _close_video(self):
         if self.capture is not None:
@@ -111,17 +108,6 @@ class Worker:
 
                 self.frame_index += 1
                 if self.frame_index % self.frame_skip != 0:
-                    continue
-
-                # If system is still waiting for video, skip processing until
-                # all roads have initial data. This prevents workers from
-                # updating partial state that could trigger the controller.
-                if self._is_current_green():
-                    # Pause YOLO detections for the current GREEN road to avoid
-                    # writing artificial zero values. Keep previous road state
-                    # unchanged so MongoDB and analytics receive only true
-                    # observations. Resume updates once the road becomes RED.
-                    time.sleep(0.01)
                     continue
 
                 try:

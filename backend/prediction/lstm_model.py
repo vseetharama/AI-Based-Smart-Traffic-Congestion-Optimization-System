@@ -1,46 +1,29 @@
-"""LSTM model definition for traffic prediction.
-
-Purpose:
-Define a simple but reusable LSTM-based regression model that predicts the next
-vehicle count from a sequence of recent traffic features.
-
-The structure is intentionally minimal so it can be extended later for density,
-waiting time, or congestion prediction in future phases.
-"""
+"""PyTorch LSTM model for next-record vehicle-count prediction."""
 
 from __future__ import annotations
 
-from typing import Optional
-
-try:
-    from tensorflow.keras import layers, models
-except Exception:  # pragma: no cover - fallback for environments without TensorFlow
-    layers = None
-    models = None
+import torch
+from torch import nn
 
 
-def build_lstm_model(input_shape: tuple[int, int], learning_rate: float = 0.001):
-    """Create a simple LSTM regression model.
+class TrafficLSTM(nn.Module):
+    """LSTM regression model with the existing traffic-prediction architecture."""
 
-    Purpose:
-    Build a compact neural network that learns temporal traffic patterns.
+    def __init__(self, input_size: int, hidden_size: int = 64, dense_size: int = 32) -> None:
+        super().__init__()
+        self.lstm = nn.LSTM(input_size=input_size, hidden_size=hidden_size, batch_first=True)
+        self.dense = nn.Linear(hidden_size, dense_size)
+        self.relu = nn.ReLU()
+        self.output = nn.Linear(dense_size, 1)
 
-    Parameters:
-    input_shape : shape of each input sequence (timesteps, features)
-    learning_rate : optimizer learning rate
+    def forward(self, sequence: torch.Tensor) -> torch.Tensor:
+        _, (hidden_state, _) = self.lstm(sequence)
+        final_hidden_state = hidden_state[-1]
+        return self.output(self.relu(self.dense(final_hidden_state))).squeeze(-1)
 
-    Returns:
-    Compiled Keras model.
-    """
-    if models is None or layers is None:
-        raise ImportError("TensorFlow is required to build the LSTM model.")
 
-    model = models.Sequential([
-        layers.Input(shape=input_shape),
-        layers.LSTM(64, return_sequences=False),
-        layers.Dense(32, activation="relu"),
-        layers.Dense(1),
-    ])
-
-    model.compile(optimizer="adam", loss="mse", metrics=["mae"])
-    return model
+def build_lstm_model(input_shape: tuple[int, int]) -> TrafficLSTM:
+    """Build the 64-unit LSTM, 32-unit ReLU dense, one-output network."""
+    if len(input_shape) != 2 or any(dimension <= 0 for dimension in input_shape):
+        raise ValueError("input_shape must contain positive timestep and feature dimensions.")
+    return TrafficLSTM(input_size=input_shape[1])

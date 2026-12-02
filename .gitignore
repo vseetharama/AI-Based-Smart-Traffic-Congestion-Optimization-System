@@ -80,6 +80,7 @@ Thumbs.db
 .venv312/
 # Trained AI Models
 backend/models/*.keras
+backend/models/*.pth
 backend/models/*.pkl
 
 # =====================================

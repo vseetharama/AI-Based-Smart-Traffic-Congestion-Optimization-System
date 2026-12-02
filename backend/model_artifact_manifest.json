@@ -1,0 +1,21 @@
+{
+  "bucket": "model-artifacts",
+  "release": "v1",
+  "artifacts": {
+    "yolo": {
+      "object_path": "v1/yolov8n.pt",
+      "target_path": "yolov8n.pt",
+      "sha256": "F59B3D833E2FF32E194B5BB8E08D211DC7C5BDF144B90D2C8412C47CCFC83B36"
+    },
+    "lstm_model": {
+      "object_path": "v1/traffic_predictor.pth",
+      "target_path": "models/traffic_predictor.pth",
+      "sha256": "881495F92AC7CE685A16B0ADAE5553C15D347B5B324184EF260E61EE5EF0AD10"
+    },
+    "lstm_scaler": {
+      "object_path": "v1/traffic_scaler.pkl",
+      "target_path": "models/traffic_scaler.pkl",
+      "sha256": "529B764C5DD64F3FF358489C61C6328D83276A27D039499F40514F5F560A0D01"
+    }
+  }
+}

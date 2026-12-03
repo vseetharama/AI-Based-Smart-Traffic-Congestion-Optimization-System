@@ -1,5 +1,7 @@
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
+import { Menu, Route, X } from "lucide-react";
 
 const links = [
   { to: "/", label: "Home" },
@@ -11,23 +13,35 @@ const links = [
 
 export default function Layout({ children, standalone = false }) {
   const location = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef(null);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [menuOpen]);
 
   return (
     <div
-      className="min-h-screen w-full max-w-full overflow-x-hidden text-white"
+      className="app-shell min-h-screen w-full max-w-full overflow-x-hidden"
       style={{
-        background: "#020617",
-        backgroundImage: `
-          linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px)
-        `,
-        backgroundSize: "40px 40px",
+        background: "var(--bg-primary)",
+        color: "var(--text-primary)",
       }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-800 px-4 py-4 sm:px-6 lg:px-10">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="text-lg leading-none sm:text-xl">🚦</span>
-          <h2 className="whitespace-nowrap text-sm font-semibold leading-none tracking-tight text-white sm:text-base lg:text-[1.02rem]">
+      <header className="app-header">
+        <div className="app-brand">
+          <Route className="h-5 w-5 text-[#173B2E] sm:h-6 sm:w-6" strokeWidth={2.2} />
+          <h2 className="app-brand-title">
             <span className="hidden lg:inline">AI-Based Smart Traffic Congestion Optimization System</span>
             <span className="hidden md:inline lg:hidden">AI-Based Smart Traffic System</span>
             <span className="inline md:hidden">AI Traffic</span>
@@ -35,14 +49,37 @@ export default function Layout({ children, standalone = false }) {
         </div>
 
         {!standalone && (
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-3 text-sm sm:gap-4 lg:gap-6">
+          <>
+          <button
+            ref={menuButtonRef}
+            type="button"
+            className="app-menu-toggle"
+            aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={menuOpen}
+            aria-controls="primary-navigation"
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            {menuOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+          </button>
+          <nav
+            id="primary-navigation"
+            className={`app-navigation${menuOpen ? " is-open" : ""}`}
+            aria-label="Primary navigation"
+          >
             {links.map((link) => {
               const isActive = location.pathname === link.to;
               return (
-                <Link key={link.to} to={link.to} className="nav-link group relative text-slate-200 transition-colors hover:text-white">
+                <Link
+                  key={link.to}
+                  to={link.to}
+                  className={`app-navigation-link${isActive ? " is-active" : ""}`}
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={() => setMenuOpen(false)}
+                >
                   <span>{link.label}</span>
                   <motion.span
-                    className="absolute bottom-[-0.25rem] left-0 h-[2px] rounded-full bg-cyan-400"
+                    className="absolute bottom-[-0.25rem] left-0 h-[2px] rounded-full"
+                    style={{ background: "#27845A" }}
                     initial={false}
                     animate={{ width: isActive ? "100%" : "0%" }}
                     transition={{ duration: 0.25 }}
@@ -50,13 +87,14 @@ export default function Layout({ children, standalone = false }) {
                 </Link>
               );
             })}
-          </div>
+          </nav>
+          </>
         )}
-      </div>
+      </header>
 
-      <div className="w-full max-w-full px-4 py-16 sm:px-6 lg:px-8 xl:px-10">
+      <main className="app-main w-full max-w-full px-4 py-10 sm:px-6 lg:px-8 xl:px-10">
         {children}
-      </div>
+      </main>
     </div>
   );
 }

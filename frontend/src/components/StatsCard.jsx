@@ -1,38 +1,47 @@
 function StatsCard({ title, value, icon, subtitle, tone = "default" }) {
   const tones = {
     default: {
-      iconBg: "rgba(59, 130, 246, 0.16)",
-      iconColor: "#60a5fa",
-      border: "rgba(255,255,255,0.08)",
+      iconBg: "var(--green-soft)",
+      iconColor: "var(--green-primary)",
+      border: "var(--border-color)",
     },
     success: {
-      iconBg: "rgba(34, 197, 94, 0.16)",
-      iconColor: "#4ade80",
-      border: "rgba(74, 222, 128, 0.18)",
+      iconBg: "var(--green-soft)",
+      iconColor: "var(--green-primary)",
+      border: "var(--border-color)",
     },
     warning: {
-      iconBg: "rgba(250, 204, 21, 0.16)",
-      iconColor: "#facc15",
-      border: "rgba(250, 204, 21, 0.18)",
+      iconBg: "var(--green-soft)",
+      iconColor: "var(--green-primary)",
+      border: "var(--border-color)",
     },
     danger: {
-      iconBg: "rgba(248, 113, 113, 0.16)",
-      iconColor: "#f87171",
-      border: "rgba(248, 113, 113, 0.18)",
+      iconBg: "var(--green-soft)",
+      iconColor: "var(--green-primary)",
+      border: "var(--border-color)",
     },
   };
 
   const selectedTone = tones[tone] || tones.default;
+  const Icon =
+    typeof icon === "function" ||
+    (icon &&
+      typeof icon === "object" &&
+      (icon.$$typeof === Symbol.for("react.forward_ref") ||
+        icon.$$typeof === Symbol.for("react.memo") ||
+        icon.$$typeof === Symbol.for("react.lazy")))
+      ? icon
+      : null;
 
   return (
     <div
       className="card"
       style={{
-        background: "rgba(10, 14, 24, 0.85)",
+        background: "var(--bg-card)",
         border: `1px solid ${selectedTone.border}`,
         borderRadius: "18px",
-        boxShadow: "0 15px 35px rgba(0, 0, 0, 0.22)",
-        color: "#f8fafc",
+        boxShadow: "var(--shadow-soft)",
+        color: "var(--text-primary)",
       }}
     >
       <div className="card-body" style={{ padding: "20px" }}>
@@ -44,20 +53,19 @@ function StatsCard({ title, value, icon, subtitle, tone = "default" }) {
               borderRadius: "12px",
               display: "grid",
               placeItems: "center",
-              fontSize: "20px",
               background: selectedTone.iconBg,
               color: selectedTone.iconColor,
             }}
           >
-            {icon}
+            {Icon ? <Icon className="h-5 w-5" /> : icon}
           </div>
           <div style={{ minWidth: 0 }}>
-            <h6 style={{ margin: 0, fontSize: "0.9rem", color: "#cbd5e1" }}>{title}</h6>
-            <div style={{ marginTop: "6px", fontSize: "1.1rem", fontWeight: 700, color: "#f8fafc" }}>
+            <h6 style={{ margin: 0, fontSize: "0.9rem", color: "var(--text-secondary)" }}>{title}</h6>
+            <div style={{ marginTop: "6px", fontSize: "1.1rem", fontWeight: 700, color: "var(--text-primary)" }}>
               {value}
             </div>
             {subtitle && (
-              <small style={{ color: "#94a3b8", display: "block", marginTop: "4px" }}>{subtitle}</small>
+              <small style={{ color: "var(--text-secondary)", display: "block", marginTop: "4px" }}>{subtitle}</small>
             )}
           </div>
         </div>

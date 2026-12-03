@@ -1,61 +1,62 @@
+import { ArrowDown, ArrowRight, BarChart3, Camera, Database, Gauge, MonitorCog, Route, Upload, Waypoints } from "lucide-react";
 import WorkflowStep from "./WorkflowStep";
 
 const steps = [
   {
     stepNumber: "01",
-    icon: "📤",
+    icon: Upload,
     title: "Upload Traffic Video",
     description: "Users upload video footage for one or more roads.",
-    accent: "from-cyan-500/20 to-blue-500/20",
+    accent: "bg-green-50",
   },
   {
     stepNumber: "02",
-    icon: "🎥",
+    icon: Camera,
     title: "YOLOv8 Vehicle Detection",
     description: "Vehicles are detected in every video frame.",
-    accent: "from-sky-500/20 to-indigo-500/20",
+    accent: "bg-green-50",
   },
   {
     stepNumber: "03",
-    icon: "🚗",
+    icon: Waypoints,
     title: "Vehicle Counting",
     description: "Detected vehicles are counted for each road.",
-    accent: "from-violet-500/20 to-purple-500/20",
+    accent: "bg-green-50",
   },
   {
     stepNumber: "04",
-    icon: "📊",
+    icon: Gauge,
     title: "Traffic Density Analysis",
     description: "Traffic is classified as LOW, MEDIUM, or HIGH.",
-    accent: "from-emerald-500/20 to-green-500/20",
+    accent: "bg-green-50",
   },
   {
     stepNumber: "05",
-    icon: "🚦",
+    icon: Route,
     title: "Adaptive Signal Optimization",
     description: "Signal timings are adjusted based on congestion.",
-    accent: "from-amber-500/20 to-orange-500/20",
+    accent: "bg-green-50",
   },
   {
     stepNumber: "06",
-    icon: "🖥",
+    icon: MonitorCog,
     title: "Live Dashboard Update",
     description: "Road status, density, and timers are shown in real time.",
-    accent: "from-blue-500/20 to-cyan-500/20",
+    accent: "bg-green-50",
   },
   {
     stepNumber: "07",
-    icon: "☁️",
+    icon: Database,
     title: "Historical Data Storage",
     description: "Traffic insights are stored in MongoDB Atlas.",
-    accent: "from-fuchsia-500/20 to-pink-500/20",
+    accent: "bg-green-50",
   },
   {
     stepNumber: "08",
-    icon: "📈",
+    icon: BarChart3,
     title: "Analytics & Report Generation",
     description: "Charts, PDF reports, and CSV exports are generated.",
-    accent: "from-teal-500/20 to-emerald-500/20",
+    accent: "bg-green-50",
   },
 ];
 
@@ -63,10 +64,10 @@ export default function WorkflowTimeline() {
   return (
     <section className="mt-10 md:mt-14">
       <div className="text-center">
-        <h2 className="bg-gradient-to-r from-cyan-400 via-blue-400 to-purple-500 bg-clip-text text-2xl font-semibold text-transparent sm:text-3xl">
+        <h2 className="page-heading text-2xl font-semibold sm:text-3xl">
           Workflow
         </h2>
-        <p className="mx-auto mt-2 max-w-2xl text-sm leading-6 text-slate-400 sm:text-base">
+        <p className="mx-auto mt-2 max-w-2xl text-sm leading-6 text-[#61756A] sm:text-base">
           Operational lifecycle of the AI-powered traffic management system.
         </p>
       </div>
@@ -79,9 +80,7 @@ export default function WorkflowTimeline() {
                 <WorkflowStep {...step} />
                 {index < steps.length - 1 && (
                   <div className="mt-3 flex justify-center">
-                    <div className="h-8 w-8 rounded-full border border-cyan-400/30 bg-cyan-500/10 text-center text-sm leading-8 text-cyan-300">
-                      →
-                    </div>
+                    <ArrowRight className="h-8 w-8 rounded-full border border-[#D6E8DC] bg-[#E8F2EC] p-2 text-[#27845A]" aria-hidden="true" />
                   </div>
                 )}
               </div>
@@ -96,9 +95,7 @@ export default function WorkflowTimeline() {
                 <WorkflowStep {...step} />
                 {index < steps.length - 1 && (
                   <div className="flex justify-center py-2">
-                    <div className="h-6 w-6 rounded-full border border-cyan-400/30 bg-cyan-500/10 text-center text-xs leading-6 text-cyan-300">
-                      ↓
-                    </div>
+                    <ArrowDown className="h-6 w-6 rounded-full border border-[#D6E8DC] bg-[#E8F2EC] p-1 text-[#27845A]" aria-hidden="true" />
                   </div>
                 )}
               </div>

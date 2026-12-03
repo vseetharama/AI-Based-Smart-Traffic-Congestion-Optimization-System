@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { Route } from "lucide-react";
 import Layout from "../components/Layout";
 import RoadCard from "../components/RoadCard";
 import BackendStatus from "../components/BackendStatus";
@@ -119,11 +120,12 @@ function Dashboard({ liveOnly = false }) {
   return (
     <Layout standalone={liveOnly}>
 
-      <div className="text-center mb-6">
-        <h1 className="text-4xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 text-transparent bg-clip-text mb-3">
-          🚦 Live Monitoring Dashboard
+      <div className="page-dashboard page-heading text-center mb-6">
+        <h1 className="page-heading text-4xl font-bold mb-3 inline-flex items-center justify-center gap-3">
+          <Route className="h-9 w-9 text-[#27845A]" strokeWidth={2.2} />
+          <span>Live Monitoring Dashboard</span>
         </h1>
-        <p className="text-gray-400 text-lg">
+        <p className="text-[#61756A] text-lg">
           Real-time traffic monitoring with live signal and vehicle insights.
         </p>
       </div>
@@ -146,46 +148,40 @@ function Dashboard({ liveOnly = false }) {
             gap: "16px",
             marginBottom: "20px",
             padding: "18px",
-            background: "rgba(15, 23, 42, 0.92)",
-            border: "1px solid rgba(255,255,255,0.08)",
+            background: "var(--bg-card)",
+            border: "1px solid var(--border-color)",
             borderRadius: "16px",
             textAlign: "center",
           }}
         >
           <div>
-            <div style={{ color: "#94a3b8", fontSize: "0.9rem" }}>Current Green Road</div>
+            <div style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>Current Green Road</div>
             <strong>{currentGreenRoad ? currentGreenRoad.replace("road", "Road ") : "None"}</strong>
           </div>
           <div>
-            <div style={{ color: "#94a3b8", fontSize: "0.9rem" }}>Green Timer</div>
+            <div style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>Green Timer</div>
             <strong>{currentGreenRoad ? `${signalTimer} sec` : "N/A"}</strong>
           </div>
           <div>
-            <div style={{ color: "#94a3b8", fontSize: "0.9rem" }}>System Status</div>
+            <div style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>System Status</div>
             <strong>{error ? "OFFLINE" : systemStatus}</strong>
           </div>
         </div>
       )}
 
       {loading && (
-        <div style={{ textAlign: "center", marginBottom: "20px", color: "#cbd5e1" }}>
+        <div style={{ textAlign: "center", marginBottom: "20px", color: "var(--text-secondary)" }}>
           Loading dashboard data...
         </div>
       )}
 
       {error && (
-        <div style={{ textAlign: "center", marginBottom: "20px", color: "#f87171" }}>
+        <div style={{ textAlign: "center", marginBottom: "20px", color: "var(--danger)" }}>
           {error}
         </div>
       )}
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr",
-          gap: "20px"
-        }}
-      >
+      <div className="road-grid">
         {roads.map((road, i) => (
           <RoadCard key={i} road={road} />
         ))}

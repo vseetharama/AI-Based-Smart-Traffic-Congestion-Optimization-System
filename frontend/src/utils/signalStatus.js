@@ -6,7 +6,9 @@ function normalizeSignalStatus(status) {
 
 export function toDisplaySignalStatus(status) {
   const normalizedStatus = normalizeSignalStatus(status);
-  return normalizedStatus === "GREEN" || normalizedStatus === "AMBER"
+  return normalizedStatus === "GREEN"
+    || normalizedStatus === "AMBER"
+    || normalizedStatus === "YELLOW"
     ? normalizedStatus
     : "RED";
 }
@@ -33,12 +35,12 @@ export function resolveRoadSignalStatus(data, roadId) {
     data?.road_summaries?.[roadId]?.signal_status,
   );
 
-  if (phase === "ALL_RED" || phase === "WAITING") {
+  if (phase === "WAITING") {
     return "RED";
   }
 
-  if (phase === "AMBER") {
-    return summaryStatus === "AMBER" ? "AMBER" : "RED";
+  if (phase === "YELLOW" || phase === "AMBER") {
+    return summaryStatus === phase ? phase : "RED";
   }
 
   if (phase === "GREEN") {

@@ -46,6 +46,24 @@ class TrafficControllerFairnessTests(unittest.TestCase):
         self.controller._green_started_monotonic = started_at
         self.controller._green_deadline_monotonic = started_at + duration
 
+    def published_state(self, now):
+        state = {"road_summaries": {}}
+        with (
+            patch.object(traffic_controller_module, "controller_state", state),
+            patch.object(
+                traffic_controller_module,
+                "controller_state_lock",
+                traffic_controller_module.threading.Lock(),
+            ),
+        ):
+            self.controller._update_controller_state(
+                self.controller.current_green_road,
+                self.controller.current_timer,
+                self.snapshot,
+                now=now,
+            )
+        return state
+
     def test_invalid_fairness_thresholds_are_rejected(self):
         invalid_thresholds = (
             float("nan"),
@@ -135,7 +153,7 @@ class TrafficControllerFairnessTests(unittest.TestCase):
         self.assertEqual(self.controller._red_since_monotonic["road1"], 100)
         self.assertEqual(self.controller._red_wait_seconds("road1", 125), 25)
 
-    def test_current_green_completes_phase_and_only_one_road_is_green(self):
+    def test_current_green_yellows_and_switches_directly_to_one_next_green(self):
         self.set_green_phase("road4", 100, 120)
         self.controller._red_since_monotonic = {
             "road1": 100,
@@ -143,39 +161,24 @@ class TrafficControllerFairnessTests(unittest.TestCase):
             "road3": 100,
         }
 
-        phase_deadline = 100 + self.controller._maximum_green_phase_seconds()
+        phase_deadline = (
+            100
+            + self.controller._maximum_green_phase_seconds()
+            + self.controller.YELLOW_DURATION_SECONDS
+        )
         switched = self.controller._advance_signal(
             self.snapshot,
             now=phase_deadline - 0.5,
         )
-        self.assertFalse(switched)
-        self.assertEqual(self.controller.current_green_road, "road4")
+        self.assertTrue(switched)
+        self.assertEqual(self.controller._signal_phase, "YELLOW")
+        self.assertEqual(self.controller._yellow_road, "road4")
         self.assertEqual(self.controller.current_timer, 1)
 
-        switched = self.controller._advance_signal(
-            self.snapshot,
-            now=phase_deadline,
-        )
-        self.assertTrue(switched)
-        self.assertEqual(self.controller._signal_phase, "AMBER")
-        self.assertIsNone(self.controller.current_green_road)
-        self.assertEqual(self.controller._amber_road, "road4")
-
-        amber_deadline = self.controller._transition_deadline_monotonic
-        self.assertFalse(
-            self.controller._advance_signal(
-                self.snapshot,
-                now=amber_deadline - 0.1,
-            )
-        )
         self.assertTrue(
-            self.controller._advance_signal(self.snapshot, now=amber_deadline)
+            self.controller._advance_signal(self.snapshot, now=phase_deadline)
         )
-        self.assertEqual(self.controller._signal_phase, "ALL_RED")
-        all_red_deadline = self.controller._transition_deadline_monotonic
-        self.assertTrue(
-            self.controller._advance_signal(self.snapshot, now=all_red_deadline)
-        )
+        self.assertEqual(self.controller._signal_phase, "GREEN")
         self.assertEqual(self.controller.current_green_road, "road3")
 
         state = {"road_summaries": {}}
@@ -191,7 +194,7 @@ class TrafficControllerFairnessTests(unittest.TestCase):
                 self.controller.current_green_road,
                 self.controller.current_timer,
                 self.snapshot,
-                now=all_red_deadline + self.controller.all_red_duration_seconds,
+                now=phase_deadline,
             )
 
         green_roads = [
@@ -200,6 +203,85 @@ class TrafficControllerFairnessTests(unittest.TestCase):
             if summary["signal_status"] == "GREEN"
         ]
         self.assertEqual(green_roads, ["road3"])
+
+    def test_ten_second_yellow_overlaps_the_next_green_wait_countdown(self):
+        self.controller.max_red_wait_seconds = 3600
+        self.set_green_phase("road1", 0, 40)
+        self.controller._next_green_road = "road2"
+        self.controller._red_since_monotonic = {
+            "road2": 0,
+            "road3": 0,
+            "road4": 0,
+        }
+
+        self.assertFalse(self.controller._advance_signal(self.snapshot, now=29))
+        self.assertEqual(self.controller._signal_phase, "GREEN")
+        self.assertEqual(self.controller.current_timer, 11)
+        state = self.published_state(now=29)
+        summaries = state["road_summaries"]
+        self.assertEqual(summaries["road1"]["waiting_time"], 0)
+        self.assertEqual(summaries["road2"]["waiting_time"], 11)
+        self.assertEqual(summaries["road4"]["waiting_time"], 63)
+        self.assertEqual(summaries["road3"]["waiting_time"], 115)
+        self.assertEqual(
+            summaries["road1"]["signal_status"],
+            "GREEN",
+        )
+
+        for now in range(30, 40):
+            switched = self.controller._advance_signal(self.snapshot, now=now)
+            self.assertEqual(switched, now == 30)
+            self.assertEqual(self.controller._signal_phase, "YELLOW")
+            self.assertEqual(self.controller.current_timer, 40 - now)
+            state = self.published_state(now=now)
+            summaries = state["road_summaries"]
+            self.assertEqual(summaries["road1"]["signal_status"], "YELLOW")
+            self.assertEqual(summaries["road2"]["signal_status"], "RED")
+            self.assertEqual(summaries["road3"]["signal_status"], "RED")
+            self.assertEqual(summaries["road4"]["signal_status"], "RED")
+            remaining = 40 - now
+            self.assertEqual(
+                {
+                    road_id: summaries[road_id]["waiting_time"]
+                    for road_id in ROAD_IDS
+                },
+                {
+                    "road1": 156 + remaining,
+                    "road2": remaining,
+                    "road3": 104 + remaining,
+                    "road4": 52 + remaining,
+                },
+            )
+            self.assertTrue(
+                all(
+                    summaries[road_id]["waiting_time_status"] == "estimated"
+                    for road_id in ROAD_IDS
+                )
+            )
+            self.assertNotEqual(
+                self.controller._signal_phase,
+                "ALL_RED",
+            )
+            self.assertTrue(
+                any(
+                    summary["signal_status"] != "RED"
+                    for summary in summaries.values()
+                )
+            )
+
+        self.assertTrue(self.controller._advance_signal(self.snapshot, now=40))
+        self.assertEqual(self.controller._signal_phase, "GREEN")
+        self.assertEqual(self.controller.current_green_road, "road2")
+        self.assertEqual(
+            self.controller.current_timer,
+            40 + self.controller.YELLOW_DURATION_SECONDS,
+        )
+        state = self.published_state(now=40)
+        summaries = state["road_summaries"]
+        self.assertEqual(summaries["road1"]["signal_status"], "RED")
+        self.assertEqual(summaries["road2"]["signal_status"], "GREEN")
+        self.assertEqual(summaries["road3"]["signal_status"], "RED")
+        self.assertEqual(summaries["road4"]["signal_status"], "RED")
 
     def test_future_estimate_is_separate_from_elapsed_red_wait(self):
         self.snapshot = make_snapshot(
@@ -221,8 +303,8 @@ class TrafficControllerFairnessTests(unittest.TestCase):
         )
 
         self.assertEqual(self.controller._red_wait_seconds("road2", 100), 10)
-        self.assertEqual(estimates["road3"], 30)
-        self.assertEqual(estimates["road2"], 68)
+        self.assertEqual(estimates["road3"], 20)
+        self.assertEqual(estimates["road2"], 58)
         self.assertNotEqual(estimates["road2"], self.controller._red_wait_seconds("road2", 100))
 
         state = {"road_summaries": {}}
@@ -286,29 +368,15 @@ class TrafficControllerFairnessTests(unittest.TestCase):
             now=100,
         )
 
-        check_delay = self.controller._controller_check_delay_budget()
+        self.assertTrue(self.controller._advance_signal(self.snapshot, now=110))
+        self.assertEqual(self.controller._signal_phase, "YELLOW")
+        self.assertFalse(self.controller._advance_signal(self.snapshot, now=119))
         self.assertTrue(
-            self.controller._advance_signal(self.snapshot, now=120 + check_delay)
-        )
-        self.assertEqual(self.controller._signal_phase, "AMBER")
-        amber_deadline = self.controller._transition_deadline_monotonic
-        self.assertTrue(
-            self.controller._advance_signal(
-                self.snapshot,
-                now=amber_deadline + check_delay,
-            )
-        )
-        all_red_deadline = self.controller._transition_deadline_monotonic
-        service_time = all_red_deadline + check_delay
-        self.assertTrue(
-            self.controller._advance_signal(self.snapshot, now=service_time)
+            self.controller._advance_signal(self.snapshot, now=120)
         )
 
         self.assertEqual(self.controller.current_green_road, "road3")
-        self.assertEqual(
-            estimates["road3"],
-            math.ceil(service_time - 100),
-        )
+        self.assertEqual(estimates["road3"], 20)
 
     def test_estimates_are_recalculated_after_a_signal_transition(self):
         self.snapshot = make_snapshot(
@@ -331,8 +399,8 @@ class TrafficControllerFairnessTests(unittest.TestCase):
             self.snapshot, "road3", 60, now=120
         )
 
-        self.assertEqual(before["road2"], 68)
-        self.assertEqual(after["road2"], 70)
+        self.assertEqual(before["road2"], 58)
+        self.assertEqual(after["road2"], 60)
 
     def test_fairness_works_when_predictions_are_unavailable(self):
         self.snapshot["road1"].update({
@@ -363,26 +431,24 @@ class TrafficControllerFairnessTests(unittest.TestCase):
             durations={"road1": 120, "road2": 40, "road3": 40, "road4": 40},
         )
         self.controller._refresh_red_wait_timers(None, self.snapshot, now=0)
-        check_delay = self.controller._controller_check_delay_budget()
         self.assertTrue(self.controller._advance_signal(self.snapshot, now=0))
-        now = self.controller._transition_deadline_monotonic + check_delay
-        previous_red_since = self.controller._red_since_monotonic.copy()
-        self.assertTrue(self.controller._advance_signal(self.snapshot, now=now))
+        self.assertEqual(self.controller._signal_phase, "GREEN")
         service_order = [self.controller.current_green_road]
-        service_waits = [now - previous_red_since[self.controller.current_green_road]]
+        service_waits = [0]
 
         for _ in range(19):
-            now = self.controller._green_deadline_monotonic + check_delay
-            self.assertTrue(self.controller._advance_signal(self.snapshot, now=now))
-            self.assertEqual(self.controller._signal_phase, "AMBER")
-
-            now = self.controller._transition_deadline_monotonic + check_delay
-            self.assertTrue(self.controller._advance_signal(self.snapshot, now=now))
-            self.assertEqual(self.controller._signal_phase, "ALL_RED")
-
-            now = self.controller._transition_deadline_monotonic + check_delay
+            now = self.controller._green_deadline_monotonic
+            self.assertTrue(
+                self.controller._advance_signal(
+                    self.snapshot,
+                    now=now - self.controller.YELLOW_DURATION_SECONDS,
+                )
+            )
+            self.assertEqual(self.controller._signal_phase, "YELLOW")
             previous_red_since = self.controller._red_since_monotonic.copy()
+            now = self.controller._green_deadline_monotonic
             self.assertTrue(self.controller._advance_signal(self.snapshot, now=now))
+            self.assertEqual(self.controller._signal_phase, "GREEN")
             service_order.append(self.controller.current_green_road)
             service_waits.append(
                 now - previous_red_since[self.controller.current_green_road]
@@ -529,25 +595,14 @@ class TrafficControllerFairnessTests(unittest.TestCase):
 
         switched = self.controller._advance_signal(
             self.snapshot,
-            now=preempt_deadline + self.controller._controller_check_delay_budget(),
+            now=preempt_deadline - self.controller.YELLOW_DURATION_SECONDS,
         )
 
         self.assertTrue(switched)
-        self.assertEqual(self.controller._signal_phase, "AMBER")
+        self.assertEqual(self.controller._signal_phase, "YELLOW")
         self.assertIsNone(self.controller.current_green_road)
-        amber_deadline = self.controller._transition_deadline_monotonic
         self.assertTrue(
-            self.controller._advance_signal(
-                self.snapshot,
-                now=amber_deadline + self.controller._controller_check_delay_budget(),
-            )
-        )
-        all_red_deadline = self.controller._transition_deadline_monotonic
-        self.assertTrue(
-            self.controller._advance_signal(
-                self.snapshot,
-                now=all_red_deadline + self.controller._controller_check_delay_budget(),
-            )
+            self.controller._advance_signal(self.snapshot, now=preempt_deadline)
         )
         self.assertEqual(self.controller.current_green_road, "road2")
 
@@ -567,15 +622,20 @@ class TrafficControllerFairnessTests(unittest.TestCase):
             "road3": 100,
         }
 
-        phase_deadline = 100 + self.controller._maximum_green_phase_seconds(
-            road_count=len(available_snapshot) + 1
+        phase_deadline = (
+            100
+            + self.controller._maximum_green_phase_seconds(
+                road_count=len(available_snapshot) + 1
+            )
+            + self.controller.YELLOW_DURATION_SECONDS
         )
         switched = self.controller._advance_signal(
             available_snapshot,
             now=phase_deadline - 0.5,
         )
-        self.assertFalse(switched)
-        self.assertEqual(self.controller.current_green_road, "road4")
+        self.assertTrue(switched)
+        self.assertEqual(self.controller._signal_phase, "YELLOW")
+        self.assertEqual(self.controller._yellow_road, "road4")
         self.assertEqual(self.controller.current_timer, 1)
 
         state = {"road_summaries": {}}
@@ -595,16 +655,20 @@ class TrafficControllerFairnessTests(unittest.TestCase):
                 selection_snapshot=available_snapshot,
             )
 
-        self.assertEqual(state["current_green_road"], "road4")
+        self.assertIsNone(state["current_green_road"])
         green_roads = [
             road_id
             for road_id, summary in state["road_summaries"].items()
             if summary["signal_status"] == "GREEN"
         ]
-        self.assertEqual(green_roads, ["road4"])
+        self.assertEqual(green_roads, [])
         self.assertEqual(
             state["road_summaries"]["road2"]["signal_status"],
             "RED",
+        )
+        self.assertEqual(
+            state["road_summaries"]["road4"]["signal_status"],
+            "YELLOW",
         )
         self.assertEqual(
             state["road_summaries"]["road2"]["prediction"],
@@ -622,32 +686,14 @@ class TrafficControllerFairnessTests(unittest.TestCase):
             now=phase_deadline + check_delay,
         )
         self.assertTrue(switched)
-        self.assertEqual(self.controller._signal_phase, "AMBER")
-        self.assertIsNone(self.controller.current_green_road)
-        self.assertEqual(self.controller._amber_road, "road4")
-
-        amber_deadline = self.controller._transition_deadline_monotonic
-        self.assertTrue(
-            self.controller._advance_signal(
-                available_snapshot,
-                now=amber_deadline + check_delay,
-            )
-        )
-        self.assertEqual(self.controller._signal_phase, "ALL_RED")
-        all_red_deadline = self.controller._transition_deadline_monotonic
-        self.assertTrue(
-            self.controller._advance_signal(
-                available_snapshot,
-                now=all_red_deadline + check_delay,
-            )
-        )
+        self.assertEqual(self.controller._signal_phase, "GREEN")
         self.assertIn(self.controller.current_green_road, available_snapshot)
         self.assertNotEqual(self.controller.current_green_road, "road2")
 
         self.controller._refresh_red_wait_timers(
             self.controller.current_green_road,
             snapshot,
-            now=all_red_deadline + check_delay,
+            now=phase_deadline + check_delay,
         )
         with (
             patch.object(traffic_controller_module, "controller_state", state),
@@ -661,7 +707,7 @@ class TrafficControllerFairnessTests(unittest.TestCase):
                 self.controller.current_green_road,
                 self.controller.current_timer,
                 snapshot,
-                now=all_red_deadline + check_delay,
+                now=phase_deadline + check_delay,
                 selection_snapshot=available_snapshot,
             )
         green_roads = [
@@ -692,29 +738,15 @@ class TrafficControllerFairnessTests(unittest.TestCase):
         self.controller._refresh_red_wait_timers("road4", self.snapshot, now=99)
         self.assertEqual(self.controller._red_wait_seconds("road2", 99), 99)
 
-        self.assertFalse(self.controller._advance_signal(self.snapshot, now=99))
+        self.assertTrue(self.controller._advance_signal(self.snapshot, now=99))
+        self.assertEqual(self.controller._signal_phase, "YELLOW")
+        self.assertEqual(self.controller.current_timer, 10)
         preempt_deadline = self.controller._green_deadline_monotonic
-        check_delay = self.controller._controller_check_delay_budget()
         self.assertTrue(
-            self.controller._advance_signal(
-                self.snapshot,
-                now=preempt_deadline + check_delay,
-            )
-        )
-        amber_deadline = self.controller._transition_deadline_monotonic
-        self.assertTrue(
-            self.controller._advance_signal(
-                self.snapshot,
-                now=amber_deadline + check_delay,
-            )
-        )
-        all_red_deadline = self.controller._transition_deadline_monotonic
-        service_time = all_red_deadline + check_delay
-        self.assertTrue(
-            self.controller._advance_signal(self.snapshot, now=service_time)
+            self.controller._advance_signal(self.snapshot, now=preempt_deadline)
         )
         self.assertEqual(self.controller.current_green_road, "road2")
-        self.assertLess(self.controller._red_wait_seconds("road2", service_time), 120)
+        self.assertLess(self.controller._red_wait_seconds("road2", preempt_deadline), 120)
         self.assertNotIn("road2", self.controller._red_since_monotonic)
 
         state = {"road_summaries": {}}
@@ -730,7 +762,7 @@ class TrafficControllerFairnessTests(unittest.TestCase):
                 self.controller.current_green_road,
                 self.controller.current_timer,
                 self.snapshot,
-                now=service_time,
+                now=preempt_deadline,
             )
         green_roads = [
             road_id

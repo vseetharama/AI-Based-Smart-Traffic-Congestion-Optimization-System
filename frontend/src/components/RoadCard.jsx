@@ -8,7 +8,7 @@ function RoadCard({ road }) {
   const signalColor =
     signal === "GREEN"
       ? tokens.green
-      : signal === "AMBER"
+      : signal === "AMBER" || signal === "YELLOW"
         ? tokens.amber
         : tokens.red;
   const waitingLabel = road.waitingTimeStatus === "current"

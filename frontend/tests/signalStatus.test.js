@@ -12,10 +12,11 @@ function getStatuses(data) {
   return ROAD_IDS.map((roadId) => resolveRoadSignalStatus(data, roadId));
 }
 
-test("signal statuses normalize to GREEN, AMBER, or RED", () => {
+test("signal statuses normalize to GREEN, YELLOW, AMBER, or RED", () => {
   assert.equal(toDisplaySignalStatus(" green "), "GREEN");
   assert.equal(toDisplaySignalStatus("AMBER"), "AMBER");
-  assert.equal(toDisplaySignalStatus("ALL_RED"), "RED");
+  assert.equal(toDisplaySignalStatus("YELLOW"), "YELLOW");
+  assert.equal(toDisplaySignalStatus("unknown"), "RED");
   assert.equal(toDisplaySignalStatus("WAITING"), "RED");
   assert.equal(toDisplaySignalStatus(null), "RED");
 });
@@ -36,12 +37,12 @@ test("GREEN phase displays only the active road as green", () => {
   assert.deepEqual(getStatuses(data), ["RED", "GREEN", "RED", "RED"]);
 });
 
-test("AMBER phase displays the reported amber road, never the previous green", () => {
+test("YELLOW phase displays only the reported yellow road", () => {
   const data = {
-    signal_phase: "AMBER",
+    signal_phase: "YELLOW",
     current_green_road: null,
     road_summaries: {
-      road1: { signal_status: "AMBER" },
+      road1: { signal_status: "YELLOW" },
       road2: { signal_status: "RED" },
       road3: { signal_status: "RED" },
       road4: { signal_status: "RED" },
@@ -49,40 +50,22 @@ test("AMBER phase displays the reported amber road, never the previous green", (
   };
 
   assert.equal(resolveCurrentGreenRoad(data), null);
-  assert.deepEqual(getStatuses(data), ["AMBER", "RED", "RED", "RED"]);
+  assert.deepEqual(getStatuses(data), ["YELLOW", "RED", "RED", "RED"]);
 });
 
-test("ALL_RED phase forces all four roads red even if summaries are stale", () => {
-  const data = {
-    signal_phase: "ALL_RED",
-    current_green_road: null,
-    road_summaries: {
-      road1: { signal_status: "GREEN" },
-      road2: { signal_status: "AMBER" },
-      road3: { signal_status: "RED" },
-      road4: { signal_status: "GREEN" },
-    },
-  };
-
-  assert.equal(resolveCurrentGreenRoad(data), null);
-  assert.deepEqual(getStatuses(data), ["RED", "RED", "RED", "RED"]);
-});
-
-test("GREEN to AMBER to ALL_RED to GREEN transitions do not retain green", () => {
+test("GREEN to YELLOW to next GREEN transitions never clear all roads", () => {
   const green = {
     signal_phase: "GREEN",
     current_green_road: "road3",
     road_summaries: { road3: { signal_status: "GREEN" } },
   };
-  const amber = {
-    signal_phase: "AMBER",
+  const yellow = {
+    signal_phase: "YELLOW",
     current_green_road: null,
-    road_summaries: { road3: { signal_status: "AMBER" } },
-  };
-  const allRed = {
-    signal_phase: "ALL_RED",
-    current_green_road: null,
-    road_summaries: {},
+    road_summaries: {
+      road3: { signal_status: "YELLOW" },
+      road4: { signal_status: "RED" },
+    },
   };
   const nextGreen = {
     signal_phase: "GREEN",
@@ -91,11 +74,9 @@ test("GREEN to AMBER to ALL_RED to GREEN transitions do not retain green", () =>
   };
 
   assert.deepEqual(getStatuses(green), ["RED", "RED", "GREEN", "RED"]);
-  assert.deepEqual(getStatuses(amber), ["RED", "RED", "AMBER", "RED"]);
-  assert.deepEqual(getStatuses(allRed), ["RED", "RED", "RED", "RED"]);
+  assert.deepEqual(getStatuses(yellow), ["RED", "RED", "YELLOW", "RED"]);
   assert.deepEqual(getStatuses(nextGreen), ["RED", "RED", "RED", "GREEN"]);
-  assert.equal(resolveCurrentGreenRoad(amber), null);
-  assert.equal(resolveCurrentGreenRoad(allRed), null);
+  assert.equal(resolveCurrentGreenRoad(yellow), null);
   assert.equal(resolveCurrentGreenRoad(nextGreen), "road4");
 });
 

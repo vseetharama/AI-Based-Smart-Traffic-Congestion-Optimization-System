@@ -19,8 +19,7 @@ class TrafficController:
     MAX_ALLOWED_RED_WAIT_SECONDS = 3600.0
     FALLBACK_GREEN_SECONDS = 40
     MIN_GREEN_PHASE_SECONDS = 1.0
-    DEFAULT_AMBER_DURATION_SECONDS = 3.0
-    DEFAULT_ALL_RED_DURATION_SECONDS = 1.0
+    YELLOW_DURATION_SECONDS = 10.0
     MAX_CYCLE_PROCESSING_ALLOWANCE_SECONDS = 1.0
     FLOAT_EPSILON_SECONDS = 1e-6
     ROAD_IDS = ("road1", "road2", "road3", "road4")
@@ -29,8 +28,6 @@ class TrafficController:
         self,
         cycle_interval=1.0,
         max_red_wait_seconds=DEFAULT_MAX_RED_WAIT_SECONDS,
-        amber_duration_seconds=DEFAULT_AMBER_DURATION_SECONDS,
-        all_red_duration_seconds=DEFAULT_ALL_RED_DURATION_SECONDS,
         max_cycle_processing_allowance_seconds=MAX_CYCLE_PROCESSING_ALLOWANCE_SECONDS,
     ):
         self.max_red_wait_seconds = self._validate_max_red_wait_seconds(
@@ -39,16 +36,6 @@ class TrafficController:
         self.cycle_interval = self._validate_duration(
             "cycle_interval",
             cycle_interval,
-            allow_zero=False,
-        )
-        self.amber_duration_seconds = self._validate_duration(
-            "amber_duration_seconds",
-            amber_duration_seconds,
-            allow_zero=False,
-        )
-        self.all_red_duration_seconds = self._validate_duration(
-            "all_red_duration_seconds",
-            all_red_duration_seconds,
             allow_zero=False,
         )
         self.max_cycle_processing_allowance_seconds = self._validate_duration(
@@ -64,9 +51,9 @@ class TrafficController:
         self._red_since_monotonic = {}
         self._green_deadline_monotonic = None
         self._green_started_monotonic = None
-        self._transition_deadline_monotonic = None
         self._signal_phase = "WAITING"
-        self._amber_road = None
+        self._yellow_road = None
+        self._next_green_road = None
         self._last_controller_check_monotonic = None
         self._last_observed_cycle_gap_seconds = None
         self._uncertain_wait_roads = set()
@@ -170,19 +157,14 @@ class TrafficController:
                 if road_id != self.current_green_road
             )
 
-    def _transition_remaining_seconds(self, now):
-        if self._transition_deadline_monotonic is None:
-            return 0.0
-        return max(0.0, self._transition_deadline_monotonic - now)
-
     def _transition_timer_seconds(self, now):
-        if self._signal_phase not in ("AMBER", "ALL_RED"):
+        if self._signal_phase != "YELLOW":
             return 0
-        return math.ceil(self._transition_remaining_seconds(now))
+        return math.ceil(self._remaining_green_seconds(self.current_timer, now))
 
     def _red_timer_exempt_road(self):
-        if self._signal_phase == "AMBER":
-            return self._amber_road
+        if self._signal_phase == "YELLOW":
+            return self._yellow_road
         if self._signal_phase == "GREEN":
             return self.current_green_road
         return None
@@ -230,11 +212,7 @@ class TrafficController:
 
     def _next_green_transition_overhead(self):
         check_delay = self._controller_check_delay_budget()
-        return (
-            self.amber_duration_seconds
-            + self.all_red_duration_seconds
-            + 3 * check_delay
-        )
+        return self.YELLOW_DURATION_SECONDS + check_delay
 
     def _maximum_green_phase_seconds(self, road_count=None):
         if road_count is None:
@@ -243,11 +221,8 @@ class TrafficController:
         if other_roads == 0:
             return self.max_red_wait_seconds
 
-        clearance_budget = (
-            other_roads * self.amber_duration_seconds
-            + (other_roads + 1) * self.all_red_duration_seconds
-        )
-        controller_checks = 1 + 3 * other_roads
+        clearance_budget = other_roads * self.YELLOW_DURATION_SECONDS
+        controller_checks = 1 + other_roads
         scheduling_margin = self._controller_check_delay_budget()
         available_phase_budget = (
             self.max_red_wait_seconds
@@ -285,6 +260,10 @@ class TrafficController:
         if self._green_deadline_monotonic is None:
             return
 
+        remaining = self._remaining_green_seconds(self.current_timer, now)
+        if remaining <= self.YELLOW_DURATION_SECONDS:
+            return
+
         transition_overhead = self._next_green_transition_overhead()
         red_deadlines = [
             self._red_since_monotonic[road_id]
@@ -296,9 +275,13 @@ class TrafficController:
             and road_id in self._red_since_monotonic
         ]
         if red_deadlines:
-            self._green_deadline_monotonic = min(
+            deadline = min(
                 self._green_deadline_monotonic,
                 min(red_deadlines),
+            )
+            self._green_deadline_monotonic = max(
+                deadline,
+                now + self.YELLOW_DURATION_SECONDS,
             )
 
     def _remaining_green_seconds(self, current_timer, now):
@@ -331,54 +314,70 @@ class TrafficController:
             snapshot if selection_snapshot is None else selection_snapshot
         )
         estimated_waits = {road_id: None for road_id in snapshot}
-        red_waits = {
-            road_id: self._red_wait_seconds(road_id, now)
-            for road_id in snapshot
-            if road_id != current_green_road
-        }
-
-        check_delay = self._controller_check_delay_budget()
-        if self._signal_phase == "GREEN" and current_green_road is not None:
-            elapsed_until_green = (
-                self._remaining_green_seconds(current_timer, now)
-                + self._next_green_transition_overhead()
-            )
-            for road_id in red_waits:
-                red_waits[road_id] += elapsed_until_green
-            if current_green_road in snapshot:
-                red_waits[current_green_road] = (
-                    self.all_red_duration_seconds + check_delay
-                )
-        elif self._signal_phase == "AMBER":
-            remaining_amber = self._transition_remaining_seconds(now)
-            elapsed_until_green = (
-                remaining_amber
-                + 2 * check_delay
-                + self.all_red_duration_seconds
-            )
-            for road_id in red_waits:
-                if road_id != self._amber_road:
-                    red_waits[road_id] += elapsed_until_green
-            if self._amber_road in snapshot:
-                red_waits[self._amber_road] = (
-                    self.all_red_duration_seconds + check_delay
-                )
-        elif self._signal_phase == "ALL_RED":
-            elapsed_until_green = (
-                self._transition_remaining_seconds(now) + check_delay
-            )
-            for road_id in red_waits:
-                red_waits[road_id] += elapsed_until_green
-        else:
+        if self._signal_phase not in ("GREEN", "YELLOW"):
             return estimated_waits
 
-        if current_green_road is not None:
+        remaining_until_next_green = self._remaining_green_seconds(
+            current_timer,
+            now,
+        )
+        next_green_road = self._next_green_road
+        if next_green_road not in selectable_snapshot:
+            next_green_road = self._select_green_road(
+                selectable_snapshot,
+                exclude_road=current_green_road or self._yellow_road,
+                now=now,
+            )
+        if next_green_road is None:
+            return estimated_waits
+
+        estimated_waits[next_green_road] = math.ceil(
+            remaining_until_next_green
+        )
+        if self._signal_phase == "GREEN" and current_green_road is not None:
             estimated_waits[current_green_road] = 0
 
+        red_waits = {}
+        for road_id in selectable_snapshot:
+            if road_id in (next_green_road, current_green_road, self._yellow_road):
+                red_waits[road_id] = 0.0
+            else:
+                red_waits[road_id] = (
+                    self._red_wait_seconds(road_id, now)
+                    + remaining_until_next_green
+                )
+
         unserved_roads = set(selectable_snapshot)
+        unserved_roads.discard(next_green_road)
         if self._signal_phase == "GREEN":
             unserved_roads.discard(current_green_road)
-        simulated_green_road = None
+
+        first_green_duration = self._planned_green_duration(
+            selectable_snapshot[next_green_road],
+            {
+                road_id: waited
+                for road_id, waited in red_waits.items()
+                if road_id != next_green_road
+            },
+        )
+        if first_green_duration is None:
+            return estimated_waits
+
+        elapsed_until_green = (
+            remaining_until_next_green
+            + first_green_duration
+            + self._next_green_transition_overhead()
+        )
+        for road_id in red_waits:
+            if road_id == next_green_road:
+                red_waits[road_id] = 0.0
+            else:
+                red_waits[road_id] += (
+                    first_green_duration
+                    + self._next_green_transition_overhead()
+                )
+
+        simulated_green_road = next_green_road
         max_simulation_steps = max(1, 2 * len(selectable_snapshot))
 
         for _ in range(max_simulation_steps):
@@ -388,11 +387,6 @@ class TrafficController:
                 road_id
                 for road_id in selectable_snapshot
                 if road_id != simulated_green_road
-                and not (
-                    simulated_green_road is None
-                    and self._signal_phase == "GREEN"
-                    and road_id == current_green_road
-                )
             ]
             selected_road = self._select_by_priority(candidates, snapshot, red_waits)
             if selected_road is None:
@@ -418,12 +412,14 @@ class TrafficController:
                 break
 
             for road_id in red_waits:
-                red_waits[road_id] += (
-                    green_duration + self._next_green_transition_overhead()
+                red_waits[road_id] = (
+                    0.0
+                    if road_id == selected_road
+                    else red_waits[road_id]
+                    + green_duration
+                    + self._next_green_transition_overhead()
                 )
-            red_waits[selected_road] = (
-                self.all_red_duration_seconds + check_delay
-            )
+            red_waits[selected_road] = 0.0
             elapsed_until_green += (
                 green_duration + self._next_green_transition_overhead()
             )
@@ -488,8 +484,8 @@ class TrafficController:
             processed_data = data.copy()
             if self._signal_phase == "GREEN" and road_id == current_green_road:
                 signal_status = "GREEN"
-            elif self._signal_phase == "AMBER" and road_id == self._amber_road:
-                signal_status = "AMBER"
+            elif self._signal_phase == "YELLOW" and road_id == self._yellow_road:
+                signal_status = "YELLOW"
             else:
                 signal_status = "RED"
             processed_data["signal_status"] = signal_status
@@ -501,7 +497,7 @@ class TrafficController:
         for rid, summary in road_summaries.items():
             summary["hybrid_score"] = self._hybrid_score(processed_snapshot.get(rid, {}))
 
-        # Only RED roads participate in priority calculation; the current GREEN road is CURRENT.
+        # Non-current roads are ordered by projected wait, then traffic score.
         red_roads = [r for r in road_summaries.keys() if r != current_green_road]
         waiting_times = self._estimate_future_wait_times(
             snapshot,
@@ -572,6 +568,45 @@ class TrafficController:
                 "system_status": system_status,
             })
 
+    def _start_green_phase(self, selected_road, snapshot, now):
+        if selected_road not in snapshot:
+            return False
+
+        self._refresh_red_wait_timers(selected_road, snapshot, now)
+        red_wait_seconds = {
+            road_id: self._red_wait_seconds(road_id, now)
+            for road_id in snapshot
+            if road_id != selected_road
+        }
+        planned_duration = self._planned_green_duration(
+            snapshot[selected_road],
+            red_wait_seconds,
+        )
+        if planned_duration is None:
+            planned_duration = int(self.MIN_GREEN_PHASE_SECONDS)
+            self._uncertain_wait_roads.update(red_wait_seconds)
+            logger.warning(
+                "Fairness deadline budget exhausted; using minimum green phase for %s",
+                selected_road,
+            )
+
+        self.current_green_road = selected_road
+        # This shared deadline covers the allocated GREEN and its final YELLOW overlap.
+        self.current_timer = math.ceil(
+            planned_duration + self.YELLOW_DURATION_SECONDS
+        )
+        self._green_started_monotonic = now
+        self._green_deadline_monotonic = now + self.current_timer
+        self._signal_phase = "GREEN"
+        self._yellow_road = None
+        self._uncertain_wait_roads.discard(selected_road)
+        self._next_green_road = self._select_green_road(
+            snapshot,
+            exclude_road=selected_road,
+            now=now,
+        )
+        return True
+
     def _advance_signal(self, snapshot, now=None):
         now = time.monotonic() if now is None else now
         self._refresh_red_wait_timers(
@@ -592,14 +627,16 @@ class TrafficController:
                     self._green_deadline_monotonic
                     - max(0.0, float(self.current_timer or 0))
                 )
-            maximum_phase = self._maximum_green_phase_seconds(
+
+            maximum_green = self._maximum_green_phase_seconds(
                 road_count=len(snapshot)
                 + int(self.current_green_road not in snapshot)
             )
-            if maximum_phase < self.MIN_GREEN_PHASE_SECONDS:
+            if maximum_green < self.MIN_GREEN_PHASE_SECONDS:
                 self._green_deadline_monotonic = min(
                     self._green_deadline_monotonic,
-                    now,
+                    self._green_started_monotonic
+                    + self.YELLOW_DURATION_SECONDS,
                 )
                 self._uncertain_wait_roads.update(
                     road_id
@@ -608,88 +645,71 @@ class TrafficController:
                 )
             else:
                 phase_deadline = (
-                    self._green_started_monotonic + maximum_phase
+                    self._green_started_monotonic
+                    + maximum_green
+                    + self.YELLOW_DURATION_SECONDS
                 )
                 self._green_deadline_monotonic = min(
                     self._green_deadline_monotonic,
                     phase_deadline,
                 )
+
             self._preempt_for_red_deadline(snapshot, now)
-            remaining_green = self._remaining_green_seconds(self.current_timer, now)
-            if remaining_green > 0:
-                self.current_timer = math.ceil(remaining_green)
+            remaining = self._remaining_green_seconds(self.current_timer, now)
+            if remaining > self.YELLOW_DURATION_SECONDS:
+                self.current_timer = math.ceil(remaining)
                 return False
 
-            self._amber_road = self.current_green_road
-            self.current_green_road = None
-            self.current_timer = 0
-            self._green_deadline_monotonic = None
-            self._green_started_monotonic = None
-            self._signal_phase = "AMBER"
-            self._transition_deadline_monotonic = (
-                now + self.amber_duration_seconds
-            )
-            return True
+            if remaining > 0:
+                self._yellow_road = self.current_green_road
+                self.current_green_road = None
+                self._signal_phase = "YELLOW"
+                self.current_timer = math.ceil(remaining)
+                return True
 
-        if self._signal_phase == "AMBER":
-            if self._transition_remaining_seconds(now) > 0:
+            selected_road = self._next_green_road
+            if selected_road not in snapshot:
+                selected_road = self._select_green_road(
+                    snapshot,
+                    exclude_road=self.current_green_road,
+                    now=now,
+                )
+            if selected_road is None and self.current_green_road in snapshot:
+                selected_road = self.current_green_road
+            if selected_road is None:
+                self.current_timer = 0
                 return False
-            self._signal_phase = "ALL_RED"
-            self._amber_road = None
-            self._transition_deadline_monotonic = (
-                now + self.all_red_duration_seconds
-            )
-            self._refresh_red_wait_timers(None, snapshot, now)
-            return True
+            return self._start_green_phase(selected_road, snapshot, now)
 
-        if self._signal_phase == "WAITING":
+        elif self._signal_phase == "YELLOW":
+            remaining = self._remaining_green_seconds(self.current_timer, now)
+            if remaining > 0:
+                self.current_timer = math.ceil(remaining)
+                return False
+
+            selected_road = self._next_green_road
+            if selected_road not in snapshot:
+                selected_road = self._select_green_road(
+                    snapshot,
+                    exclude_road=self._yellow_road,
+                    now=now,
+                )
+            if selected_road is None and self._yellow_road in snapshot:
+                selected_road = self._yellow_road
+            if selected_road is None:
+                self.current_timer = 0
+                return False
+            return self._start_green_phase(selected_road, snapshot, now)
+
+        elif self._signal_phase == "WAITING":
             if not snapshot:
                 return False
-            self._signal_phase = "ALL_RED"
-            self._transition_deadline_monotonic = (
-                now + self.all_red_duration_seconds
-            )
-            self._refresh_red_wait_timers(None, snapshot, now)
-            return True
-
-        if self._signal_phase == "ALL_RED":
-            if self._transition_remaining_seconds(now) > 0:
+            selected_road = self._select_green_road(snapshot, now=now)
+            if selected_road is None:
                 return False
-        else:
-            return False
+            return self._start_green_phase(selected_road, snapshot, now)
 
-        selected_road = self._select_green_road(snapshot, now=now)
-        if selected_road is None:
-            self.current_timer = 0
-            self._transition_deadline_monotonic = now
-            return False
-
-        self.current_green_road = selected_road
-        self._green_started_monotonic = now
-        self._signal_phase = "GREEN"
-        self._amber_road = None
-        self._transition_deadline_monotonic = None
-        self._refresh_red_wait_timers(self.current_green_road, snapshot, now)
-        red_wait_seconds = {
-            road_id: self._red_wait_seconds(road_id, now)
-            for road_id in snapshot
-            if road_id != selected_road
-        }
-        planned_duration = self._planned_green_duration(
-            snapshot[selected_road],
-            red_wait_seconds,
-        )
-        if planned_duration is None:
-            planned_duration = int(self.MIN_GREEN_PHASE_SECONDS)
-            self._uncertain_wait_roads.update(red_wait_seconds)
-            logger.warning(
-                "Fairness deadline budget exhausted; using minimum green phase for %s",
-                selected_road,
-            )
-        self.current_timer = planned_duration
-        self._green_deadline_monotonic = now + self.current_timer
-        self._uncertain_wait_roads.discard(selected_road)
-        return True
+        return False
 
     def start(self):
         self.is_running = True
@@ -698,9 +718,9 @@ class TrafficController:
         self._red_since_monotonic = {}
         self._green_deadline_monotonic = None
         self._green_started_monotonic = None
-        self._transition_deadline_monotonic = None
         self._signal_phase = "WAITING"
-        self._amber_road = None
+        self._yellow_road = None
+        self._next_green_road = None
         self._last_controller_check_monotonic = None
         self._last_observed_cycle_gap_seconds = None
         self._uncertain_wait_roads = set()
@@ -726,7 +746,7 @@ class TrafficController:
                     for road_id in self.ROAD_IDS
                 )
 
-                if self._signal_phase == "WAITING" and not all_have_video:
+                if self._signal_phase == "WAITING" and not available_snapshot:
                     self._update_controller_state(
                         None,
                         0,

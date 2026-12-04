@@ -48,6 +48,8 @@ The score is classified as HIGH at 0.67 or above, MEDIUM from 0.33 up to (but no
 
 When a prediction is available, the controller scores a road as `0.6 * current_vehicle_count + 0.4 * predicted_vehicle_count`; otherwise it uses the current count. It selects among red roads and breaks ties in favor of the lower road number. The prediction affects road selection, not the green-time mapping. This is software state only, not a physical signal-control interface.
 
+Each selected road receives its density-based GREEN duration, subject to the existing fairness cap, followed by a 10-second YELLOW interval. The next road's waiting time counts down over that same interval: the current road turns YELLOW at 10 seconds remaining, and the next road turns GREEN directly when the countdown reaches zero. The controller does not insert an ALL-RED phase between roads.
+
 ## Repository map
 
 ```text

@@ -6,7 +6,7 @@ function SignalLight({ signal }) {
   const color =
     signal === "GREEN"
       ? tokens.green
-      : signal === "AMBER"
+      : signal === "AMBER" || signal === "YELLOW"
         ? tokens.amber
         : tokens.red;
 
